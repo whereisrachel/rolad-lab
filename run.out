@@ -1,0 +1,29 @@
+1/20 decks/ed-agnp.ydk hand 11040 none: 11.2
+2/20 decks/ed-ugac.ydk hand 11040 none: 11.2
+3/20 decks/ed-tgep.ydk hand 11040 none: 12.200000000000001
+4/20 decks/final-v8.ydk hand 11040 none: 12.350000000000001
+5/20 decks/final-v8.ydk hand 11041 none: 13.25
+6/20 decks/ed-tgep.ydk hand 11041 none: 13.05
+7/20 decks/ed-ugac.ydk hand 11041 none: 12.2
+8/20 decks/ed-dikp.ydk hand 11040 none: 12.75
+9/20 decks/final-v8.ydk hand 11042 none: 12.25
+10/20 decks/ed-dikp.ydk hand 11041 none: 11.3
+11/20 decks/ed-ugac.ydk hand 11042 none: 11.35
+12/20 decks/ed-agnp.ydk hand 11041 none: 13.100000000000001
+13/20 decks/ed-tgep.ydk hand 11042 none: 13.200000000000001
+14/20 decks/final-v8.ydk hand 11043 none: 12.200000000000001
+15/20 decks/ed-agnp.ydk hand 11042 none: 11.95
+16/20 decks/ed-dikp.ydk hand 11042 none: 11.200000000000001
+17/20 decks/ed-tgep.ydk hand 11043 none: 13.05
+18/20 decks/ed-ugac.ydk hand 11043 none: 12.100000000000001
+19/20 decks/ed-agnp.ydk hand 11043 none: 14
+20/20 decks/ed-dikp.ydk hand 11043 none: 12.950000000000001
+# edt-10
+5-min unguided searches, hands 11040-11043, traps rotate none/Ash/Imperm/Droll
+
+- decks/ed-agnp.ydk: 12.56 avg board over 4 hands
+- decks/ed-ugac.ydk: 11.71 avg board over 4 hands
+- decks/ed-tgep.ydk: 12.88 avg board over 4 hands
+- decks/final-v8.ydk: 12.51 avg board over 4 hands
+- decks/ed-dikp.ydk: 12.05 avg board over 4 hands
+
