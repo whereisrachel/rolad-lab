@@ -1,1 +1,1 @@
-{"id": "libf", "script": "cmp.mjs", "args": {"mode": "t1", "decks": ["decks/final-v8.ydk"], "h0": 14000, "h1": 14800, "minutes": 5, "ppm": 3945, "scn": "none", "raw": true, "remote": true, "par": 40}}
+{"id": "brg", "script": "cmp.mjs", "args": {"mode": "games", "decks": ["decks/final-v8.ydk", "decks/final-br.ydk"], "opps": ["o_angelechy", "o_artmage", "o_elfnote", "o_elfnote_am", "o_toon", "o_typhoon"], "sides": "first,second", "n": 24, "h0": 0, "min": 2.5, "omin": 2.5, "t1": 8, "ot1": 8, "t1lines": "data/t1lines-br.json"}}
