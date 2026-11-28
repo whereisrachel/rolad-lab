@@ -53,7 +53,23 @@ for (let guard = 0; guard < 60 && !over(S) && S.turn <= MAXT; guard++) {
   // Nov 25: going first with a guide line (t.t1steps): turn 1 plays the guide's steps as written (labels matched like play.mjs) until one no longer
   // fits (a hand trap hit it, or a face-down banish took a piece), then the search finishes the turn from there
   let gq = g0, scripted = false;
-  if (T === 1 && A === 0 && Array.isArray(t.t1steps) && t.t1steps.length) { try { const S0 = await sim(g0); let k = 0;
+  // Nov 28 (bridge): designed regex lines (replay.mjs syntax: regex per step, "?" optional, "A||B" priority, "@Card=zones"), picked by the hand
+  let rxSteps = null; if (T === 1 && A === 0 && Array.isArray(t.t1lines)) { const hn = mine.slice(0, 5).map(c => name(c)); for (const L of t.t1lines) { if ((L.need || []).every(n => hn.includes(n)) && !(L.skip || []).some(n => hn.includes(n))) { rxSteps = L.steps; log.push('T1 designed line: ' + (L.id || '?')); break; } } }
+  if (rxSteps) { try { const S0 = await sim(g0); let k = 0;
+    const raw = rxSteps; const Z = {}; for (const l of raw.filter(l => l.startsWith('@'))) { const [n, z] = l.slice(1).split('='); Z[n] = z.split(','); }
+    const steps = raw.filter(l => !l.startsWith('@'));
+    const take = (d, jj) => { const o = d.options[jj]; if (o.resp === undefined) { const a = E.answer(S0, A, String(jj + 1)); if (!a || !a.resps) return false; for (const r of a.resps) if (!E.push(S0, { seat: A, resp: r.resp, label: r.label })) return false; return true; } return !!E.push(S0, { seat: A, resp: o.resp, label: o.label }); };
+    for (let gd = 0; gd < 900 && S0.pending && !over(S0) && S0.turn === T; gd++) { autoAdvance(S0); if (!S0.pending || over(S0) || S0.turn !== T) break; if (pseat(S0) !== A) break;
+      const d = E.decision(S0, A); if (!d || !d.options.length) break; const L = d.options.map(o => o.label); const pr = d.prompt || ''; let i = -1;
+      const zm = pr.match(/^Zone for (.+?) —/); if (zm) { const key = Object.keys(Z).find(n => zm[1].includes(n)); if (key) for (const z of Z[key]) { i = L.findIndex(l => l === 'your ' + z); if (i >= 0) break; } }
+      const idle = /^Main Phase: choose/.test(pr);
+      while (i < 0 && k < steps.length) { const opt = steps[k].startsWith('?'); const alts = (opt ? steps[k].slice(1) : steps[k]).split('||').map(x => new RegExp(x)); let j = -1; for (const re of alts) { j = L.findIndex(l => re.test(l)); if (j >= 0) break; } if (j >= 0) { i = j; k++; break; } if (opt && idle) { k++; continue; } break; }
+      if (i < 0 && idle) break;
+      if (i < 0) { for (const p of [/^Pass/, /face-up Defense/, /^Yes$/, /^Finish selection/, /^your (EMZ-L|M\d|S\d)/]) { i = L.findIndex(l => p.test(l)); if (i >= 0) break; } }
+      if (i < 0) break;
+      if (!take(d, i)) break; }
+    gq = clone(g0); gq.responses = S0.game.responses.map(e => ({ ...e })); scripted = true; log.push(`T1 designed line: ${k}/${steps.length} steps, then the search`); } catch (e) { log.push('T1 designed line failed: ' + String(e).slice(0, 100)); } }
+  else if (T === 1 && A === 0 && Array.isArray(t.t1steps) && t.t1steps.length) { try { const S0 = await sim(g0); let k = 0;
     for (let gd = 0; gd < 900 && S0.pending && !over(S0) && S0.turn === T && k < t.t1steps.length; gd++) { autoAdvance(S0); if (!S0.pending || over(S0)) break; if (pseat(S0) !== A) break;
       const d = E.decision(S0, A); if (!d || !d.options.length) break; const st = String(t.t1steps[k]).trim().toLowerCase(); const j = d.options.findIndex(o => o.label.toLowerCase().includes(st));
       if (process.env.DBGT1 === '2') console.error('STEP', k, JSON.stringify(st).slice(0, 60), '| prompt', d.prompt, '|', d.options.slice(0, 4).map(o => o.label.slice(0, 50)).join(' || '));

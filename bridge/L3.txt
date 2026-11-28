@@ -1,0 +1,74 @@
+Activate Fiendsmith's Tract \(hand\)
+Fabled Lurrie \(Deck\)
+Fabled Lurrie \(hand\)
+Link Summon Fiendsmith's Requiem
+select Fabled Lurrie
+Activate Fiendsmith's Requiem .*Special Summon
+Lacrima the Crimson Tears \(Deck\)
+Fiendsmith Engraver \(Deck\)
+Activate Fiendsmith Engraver \(GY\)
+Fabled Lurrie \(GY\)
+^Normal Summon (Ash|Ghost|Droll|Lacrima|Apprentice)
+Link Summon Purification Power Patron
+select (Ash|Ghost|Droll|Lacrima|Apprentice)
+select (Ash|Ghost|Droll|Lacrima|Apprentice)
+Link Summon Fiendsmith's Sequence
+select Fiendsmith Engraver
+select Purification Power Patron
+Activate Fiendsmith's Sequence .*Fusion
+The Duke of Demise \(Extra
+select (Ash|Ghost|Droll).*\(GY\)
+select Fiendsmith's Requiem \(GY\)
+Activate The Duke of Demise \(M.\)
+^(?!Artmage|Infinite).*(Ash|Ghost|Droll|Lacrima|Apprentice).*\(hand\)
+Link Summon Purification Power Patron
+select The Duke
+select (Ash|Ghost|Droll|Lacrima|Apprentice)
+Theorealize Medius \(Deck\)
+Activate Theorealize Medius \(hand\)
+^Theorealize \(Deck\)
+Activate Theorealize \(hand\)
+Medius the Pure \(Deck\)
+bottom
+Activate The Duke of Demise \(GY\)
+Lacrima the Crimson Tears \(GY\)
+Special Summon 1 "Diactorus"
+Artmage Diactorus \(Extra
+Activate Medius the Pure \(GY\)
+Lacrima the Crimson Tears \(hand\)
+Nervedo the Shadebeast Power Patron \(Deck\)
+Special Summon it
+Activate Nervedo .*Nerva
+Nerva the Power Patron
+Artmage Finmel \(Deck\)
+Special Summon \(procedure\) Artmage Non-Finito
+^(?!Infinite Imper|Cancel).*\(hand\)$
+select Artmage Finmel
+(Artmage Impasto|Citrinitas).*\(Deck\)
+?Activate Ars Magna - "Citrinitas" \(S.\): activate
+?Activate Ars Magna - "Citrinitas" \(S.\): Add
+?Ars Magna of Infinity and Finity \(Deck\)
+?Activate Ars Magna of Infinity and Finity \(hand\)
+?Ars Magna of Purification and Corruption \(Deck\)
+?Activate Ars Magna of Purification and Corruption \(hand\)
+?Citrinitas" \(Deck\)
+^Link Summon Medicurius
+select Medius the Pure
+select Fiendsmith's Sequence
+?Activate Ars Magna of Infinity and Finity \(banishment\)
+?Activate Ars Magna of Purification and Corruption \(banishment\)
+Set Spell/Trap Infinite Impermanence
+?Activate Theorealize \(GY\)
+?Purification Power Patron \(M
+?^Fiend$
+?^LIGHT$
+@Theorealize Medius=M4,M5
+@Artmage Diactorus=M1,M2
+@Medius the Pure=M5,M4
+@Nervedo=M2
+@Nerva=M2
+@Artmage Finmel=M4,M5
+@Artmage Non-Finito=M4,M5
+@Purification Power Patron=M3,M1,EMZ-L
+@Ars Magna=M5,M4
+@The Duke=M2,M4
