@@ -6,6 +6,8 @@ name: helper2
 # each, started every hour, and only while the hub has work (they leave after 10 idle minutes) -> near-continuous during lab jobs.
 # The hub address is the HUB_URL secret (never in the repo).
 on:
+  schedule:
+    - cron: '31 * * * *'   # Nov 28: hourly like helper.yml, so both helper sets run whenever the hub has work
   push:
     branches: [main]
     paths: ['ceiling/helpers2.txt']
