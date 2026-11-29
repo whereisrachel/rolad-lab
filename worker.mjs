@@ -51,10 +51,14 @@ async function doLibrary(slotI) { idleN++; await doSurvival(slotI); }
 let lastTask = 0, idleBusy = 0;
 // --busyfile: tells a builder running beside this helper (Oracle servers) when test pieces are running, so it frees the cores
 const BUSYF = f('busyfile', ''); if (BUSYF) setInterval(() => { try { fs.writeFileSync(BUSYF, JSON.stringify({ at: Date.now(), busy: pieces, last: lastTask })); } catch {} }, 2000);
+// per-helper core caps the lab can change without touching the helper PC (helper/caps.json on main, read every 5 min; {"name": cores})
+let CAP = SLOTS; async function readCap() { try { const r = await fetch('https://raw.githubusercontent.com/whereisrachel/rolad-lab/main/helper/caps.json', { signal: AbortSignal.timeout(20000) }); if (r.ok) { const j = await r.json(); const c = +j[NAME]; const n = c > 0 ? Math.min(SLOTS, c) : SLOTS; if (n !== CAP) log(`cores in use: ${n} of ${SLOTS}`); CAP = n; } } catch {} }
+await readCap(); setInterval(readCap, 5 * 60000);
 async function slot(i) {
   while (!stop) {
+    if (i >= CAP) { if (MAXMIN && Date.now() - START > MAXMIN * 60000) break; await new Promise(r => setTimeout(r, 15000)); continue; }
     if (MAXMIN && Date.now() - START > MAXMIN * 60000) break; if (IDLEEXIT && Date.now() - Math.max(lastTask, START) > IDLEEXIT * 60000 && !busy) break;
-    let t = null; try { const r = await hub(`/claim?worker=${encodeURIComponent(NAME)}&n=1&slots=${SLOTS}&busy=${busy}&ver=${VER}${MAXMIN ? `&left=${Math.max(1, Math.floor(MAXMIN + 8 - (Date.now() - START) / 60000))}` : ''}`); t = (r.tasks || [])[0]; } catch { await new Promise(r => setTimeout(r, 30000)); continue; }
+    let t = null; try { const r = await hub(`/claim?worker=${encodeURIComponent(NAME)}&n=1&slots=${CAP}&busy=${busy}&ver=${VER}${MAXMIN ? `&left=${Math.max(1, Math.floor(MAXMIN + 8 - (Date.now() - START) / 60000))}` : ''}`); t = (r.tasks || [])[0]; } catch { await new Promise(r => setTimeout(r, 30000)); continue; }
     // while the PC is sending test pieces (one came in the last 10 min), at most a quarter of the cores do idle work, so pieces are taken at once
     if (t) lastTask = Date.now(); const pcActive = Date.now() - lastTask < 10 * 60000;
     if (!t && pcActive && idleBusy >= Math.max(1, Math.floor(SLOTS / 4))) { await new Promise(r => setTimeout(r, 3000)); continue; }
