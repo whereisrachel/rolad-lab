@@ -44,7 +44,7 @@ Activate Nervedo .*Nerva
 Nerva the Power Patron
 Artmage Finmel \(Deck\)
 Special Summon \(procedure\) Artmage Non-Finito
-^(?!Infinite Imper|Cancel).*\(hand\)$
+^(?!Infinite Imper|Cancel).*\(hand\)$||^(?!Cancel).*\(hand\)$
 select Artmage Finmel
 (Artmage Impasto|Citrinitas).*\(Deck\)
 ?Activate Ars Magna - "Citrinitas" \(S.\): activate
