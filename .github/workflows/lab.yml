@@ -35,7 +35,8 @@ jobs:
           open('/tmp/id.txt', 'w').write(str(r['id'])); open('/tmp/script.txt', 'w').write(r['script'])
           open('/tmp/args.json', 'w').write(json.dumps({**r.get('args', {}), 'id': r['id']}))
           PY
-          node --no-warnings "$(cat /tmp/script.txt)" "$(cat /tmp/args.json)" 2>&1 | grep -v -i "http" | tee /tmp/lab.out
+          A="$(cat /tmp/args.json)"; if [ "$(cat /tmp/script.txt)" = cmp.mjs ]; then A="@/tmp/args.json"; fi
+          node --no-warnings "$(cat /tmp/script.txt)" "$A" 2>&1 | grep -v -i "http" | tee /tmp/lab.out
           rm -f data/hub.json
       - name: push results
         if: always()
