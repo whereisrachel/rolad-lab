@@ -41,7 +41,7 @@ if (t.evalOne) { const c = JSON.parse(fs.readFileSync(t.evalOne.file, 'utf8')); 
 const TH = t.threats || Object.keys(THREATS), MIN = t.minutes ?? 3, NP = Math.max(1, os.cpus().length - 1);
 const tasks = [];
 for (const L of t.lines) { const c = JSON.parse(fs.readFileSync(L.file, 'utf8')); const nAct = own(c.raw).filter(e => /^(Activate|Normal Summon|Special Summon|Link Summon|Synchro Summon)/.test(e.label)).length;
-  tasks.push({ L, threat: null, k: 0 }); for (const th of TH) for (let k = 0; k < Math.min(nAct, t.maxK ?? 24); k++) tasks.push({ L, threat: th, k }); }
+  tasks.push({ L, threat: null, k: 0 }); for (const th of TH) for (let k = t.minK ?? 0; k < Math.min(nAct, t.maxK ?? 24); k++) tasks.push({ L, threat: th, k }); }
 console.log(`pivots: ${t.lines.length} lines, ${tasks.length} pieces`); let done = 0;
 await poolDyn(tasks, NP, async (x, remote) => { const o = await runNode('pivots.mjs', { evalOne: { file: x.L.file, threat: x.threat, k: x.k, minutes: MIN } }, { remote, files: [x.L.file], heap: 2500, est: x.threat ? MIN + 1 : 0.5, timeoutMin: MIN * 2 + 10 });
   const m = /PIVOT (.*)/.exec(o || ''); x.z = m ? JSON.parse(m[1]) : { error: 'no result' }; if (++done % 20 === 0) console.log(`progress ${done}/${tasks.length}`); });
