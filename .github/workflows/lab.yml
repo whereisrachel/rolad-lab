@@ -19,6 +19,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - name: run
+        timeout-minutes: 340   # Nov 29: step limit below the job limit so 'push results' still runs (brg lost 6 h of games)
         working-directory: lab
         env:
           HUB_URL: ${{ secrets.HUB_URL }}

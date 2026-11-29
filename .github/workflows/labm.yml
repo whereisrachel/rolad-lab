@@ -37,6 +37,7 @@ jobs:
         with: { node-version: 24 }
       - run: npm ci --no-audit --no-fund
       - name: run
+        timeout-minutes: 288   # Nov 29: step limit below the job limit so 'push results' still runs (brg lost 6 h of games)
         env:
           R: ${{ toJson(matrix.r) }}
         run: |
