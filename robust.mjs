@@ -7,7 +7,6 @@
 import fs from 'fs'; import path from 'path'; import os from 'os'; import { spawn } from 'child_process'; import { runNode, pool } from './src/remote.mjs';
 import { parseYdk, findCard, name, ROOT } from './src/cards.mjs'; import * as E from './src/engine.mjs'; import { autoAdvance } from './src/auto.mjs';
 import { replay } from './src/replay.mjs'; import { searchT1 } from './src/searchplayer.mjs'; import { disruption, setHT } from './src/disrupt.mjs';
-const bclone = (x) => JSON.parse(JSON.stringify(x, (k, v) => typeof v === 'bigint' ? { $big: v.toString() } : v), (k, v) => (v && typeof v === 'object' && typeof v.$big === 'string') ? BigInt(v.$big) : v); // BigInt-safe copy (Theorealize / Elfnote declares, Nov 29)
 setHT(+(process.env.HTW ?? 1)); process.env.CANON = '1'; process.env.LIGHT = '1';
 const t = JSON.parse(process.argv[2]); const NC = t.cands ?? 3, AD = t.adapt ?? 0.25, KS = t.ks ?? [0, 2, 4];
 const THREATS = { ash: 'Ash Blossom & Joyous Spring', imperm: 'Infinite Impermanence', droll: 'Droll & Lock Bird' };
@@ -44,7 +43,7 @@ async function vsThreat(c, threat, k) {
   const r2 = await replay(mk(c, threat, k), steps.slice(0, nBefore), (S) => { const v = disruption(S, 0); if (v > m2) m2 = v; });
   const S0 = r2 && r2.S; if (!S0 || S0.ended || S0.turn !== 1 || !S0.pending) return { v: mx, hit: true, at, why: 'no decision left after the hit' };
   if (process.env.RDBG) { const d = E.decision(S0, E.seatOf(S0.game, S0.pending.player)); console.error('DBG', threat, 'pending seat', E.seatOf(S0.game, S0.pending.player), 'type', S0.pending.type, 'opts', (d && d.options || []).slice(0, 8).map(o => o.label).join(' || '), '| responses', S0.game.responses.map(e => e.seat + ':' + (e.label || '').slice(0, 40)).join(' ; ')); }
-  try { const a = await searchT1(bclone(S0.game), { ms: AD * 60000, nrpa: 3, seed: 5, evalFn: (S2) => disruption(S2, 0) }); if (process.env.RDBG) console.error('DBG line', threat, JSON.stringify(Object.fromEntries(Object.entries(a).map(([k2, v2]) => [k2, typeof v2 === 'object' ? JSON.stringify(v2).slice(0, 200) : v2]))));
+  try { const a = await searchT1(JSON.parse(JSON.stringify(S0.game)), { ms: AD * 60000, nrpa: 3, seed: 5, evalFn: (S2) => disruption(S2, 0) }); if (process.env.RDBG) console.error('DBG line', threat, JSON.stringify(Object.fromEntries(Object.entries(a).map(([k2, v2]) => [k2, typeof v2 === 'object' ? JSON.stringify(v2).slice(0, 200) : v2]))));
     const v = Math.max(m2, a.score || 0); return { v, hit: true, at, why: 're-planned ' + (a.score || 0).toFixed(2) + ' (old line after the hit ' + mx.toFixed(2) + ')' }; }
   catch (e) { return { v: Math.max(m2, 0), hit: true, at, why: 'adapt error: ' + String(e && e.message).slice(0, 120) }; } }
 // worker mode: evaluate one (candidate, hand trap, timing) and exit
