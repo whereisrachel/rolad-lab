@@ -6,6 +6,7 @@
 import fs from 'fs'; import path from 'path'; import os from 'os'; import { runNode, poolDyn } from './src/remote.mjs';
 import { parseYdk, findCard, name, ROOT } from './src/cards.mjs'; import * as E from './src/engine.mjs'; import { autoAdvance } from './src/auto.mjs';
 import { replay } from './src/replay.mjs'; import { searchT1 } from './src/searchplayer.mjs'; import { disruption, setHT } from './src/disrupt.mjs';
+const bclone = (x) => JSON.parse(JSON.stringify(x, (k, v) => typeof v === 'bigint' ? { $big: v.toString() } : v), (k, v) => (v && typeof v === 'object' && typeof v.$big === 'string') ? BigInt(v.$big) : v); // BigInt-safe copy (Theorealize / Elfnote declares, Nov 29)
 setHT(1); process.env.CANON = '1'; process.env.LIGHT = '1';
 const t = JSON.parse(process.argv[2]);
 const THREATS = { ash: 'Ash Blossom & Joyous Spring', imperm: 'Infinite Impermanence', droll: 'Droll & Lock Bird', nibiru: 'Nibiru, the Primal Being', ogre: 'Ghost Ogre & Snow Rabbit', belle: 'Ghost Belle & Haunted Mansion' };
@@ -30,7 +31,7 @@ async function one(c, threat, k, minutes) {
   const pre = S0.game.responses.length;
   // the search gets the original line's moves as a soft head start (so where the line still works it can keep it), then finds the best finish
   const hints = {}; for (const key of c.keys || []) hints[key] = 2;
-  const a = await searchT1(JSON.parse(JSON.stringify(S0.game)), { ms: minutes * 60000, nrpa: 3, seed: 11 + k, hints, evalFn: (S2) => disruption(S2, 0) });
+  const a = await searchT1(bclone(S0.game), { ms: minutes * 60000, nrpa: 3, seed: 11 + k, hints, evalFn: (S2) => disruption(S2, 0) });
   const sv = +(a.score || 0).toFixed(2); const lab = (raw) => raw.filter(e => !e.auto && e.label).map(e => ({ seat: e.seat, label: e.label }));
   const keep = endV >= sv; // carrying on with the written line is at least as good as anything the search found
   const pivot = keep ? lab(g.responses.slice(hitAt)) : lab((a.raw || []).slice(pre));

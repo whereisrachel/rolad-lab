@@ -6,6 +6,7 @@
 import fs from 'fs'; import path from 'path';
 import { parseYdk, name, ROOT } from './src/cards.mjs'; import * as E from './src/engine.mjs'; import { replay } from './src/replay.mjs';
 import { searchT1 } from './src/searchplayer.mjs'; import { disruption, setHT } from './src/disrupt.mjs';
+const bclone = (x) => JSON.parse(JSON.stringify(x, (k, v) => typeof v === 'bigint' ? { $big: v.toString() } : v), (k, v) => (v && typeof v === 'object' && typeof v.$big === 'string') ? BigInt(v.$big) : v); // BigInt-safe copy (Theorealize / Elfnote declares, Nov 29)
 setHT(1); process.env.CANON = '1'; process.env.LIGHT = '1';
 const t = JSON.parse(process.argv[2]); const N = t.name, MIN = +(t.minutes ?? 4); fs.mkdirSync('reports', { recursive: true });
 const c = JSON.parse(fs.readFileSync(t.file, 'utf8')); const SEED = Number(c.seed ?? 7);
@@ -45,7 +46,7 @@ for (const w of want) for (const p of w.pieces) { const h = w.hit[p]; if (!h) { 
   const r2 = await replay(mk(c.order, h.sd), own, () => {}); const asWritten = r2 && r2.S ? val(r2.S) : 0;
   let best = { v: asWritten, steps: null, board: r2 && r2.S ? String(E.boardView(r2.S, 0)) : '' };
   if (!S0.ended && S0.turn === 1 && S0.pending) { const pre = S0.game.responses.length; const hints = {}; for (const k of c.keys || []) hints[k] = 2;
-    const a = await searchT1(JSON.parse(JSON.stringify(S0.game)), { ms: MIN * 60000, nrpa: 3, seed: 17, hints, evalFn: (S2) => disruption(S2, 0) });
+    const a = await searchT1(bclone(S0.game), { ms: MIN * 60000, nrpa: 3, seed: 17, hints, evalFn: (S2) => disruption(S2, 0) });
     if ((a.score || 0) > best.v) best = { v: +(+a.score).toFixed(2), steps: (a.raw || []).slice(pre).filter(e => !e.auto && e.label && e.seat === 0).map(e => e.label), board: a.board || '' }; }
   out.pivots.push({ at: w.b.head, after: w.b.end, lost: p, banished: h.lost, seed: h.sd, asWritten, v: best.v, keep: !best.steps, finish: best.steps, board: best.board });
   console.log(`  banish at "${w.b.head.slice(0, 40)}" takes ${p} (shuffle ${h.sd}): as written ${asWritten}, best ${best.v}`); }
