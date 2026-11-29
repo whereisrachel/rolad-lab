@@ -27,6 +27,8 @@ export async function replay(game, raw, onIdle, { maxSkips = 300 } = {}) {
       if (idx.length === want.length) { const r = E.answer(S, 0, idx.join(' ')); if (r && r.resps) { done = true; for (const x of r.resps) if (!E.push(S, { seat: 0, resp: x.resp, label: x.label })) { done = false; break; } } } }
     if (!done && e.label === 'Default order') { const r = E.answer(S, 0, 'd'); if (r && r.resps) { done = true; for (const x of r.resps) if (!E.push(S, { seat: 0, resp: x.resp, label: x.label })) { done = false; break; } } }
     // labels recorded with a string id instead of text (e.g. "#573", "...(hand): #1160" — helpers without the strings file): send the recorded response as is (Nov 28)
+    // Nov 29: declare prompts (Theorealize's Type declare) are recorded as "Declared <Type>" with a numeric resp: pick the option by name through answer()
+    if (!done && /^Declared /.test(e.label)) { const nm = e.label.slice(9).trim(); const q = d.options.findIndex(o => o.label === nm || o.label.startsWith(nm + ' ')); if (q >= 0) { const a = E.answer(S, 0, String(q + 1)); if (a && a.resps) { done = true; for (const x of a.resps) if (!E.push(S, { seat: 0, resp: x.resp, label: x.label })) { done = false; break; } } else if (a && a.resp) done = E.push(S, { seat: 0, resp: a.resp, label: e.label }); } }
     if (!done && /#\d+/.test(e.label) && e.resp) { const q = d.options.findIndex(o => JSON.stringify(o.resp) === JSON.stringify(e.resp)); const o = d.options[q >= 0 ? q : (d.options.length === 1 ? 0 : -1)]; if (o) done = E.push(S, { seat: 0, resp: o.resp, label: o.label }); }
     if (done) { i++; continue; }
     // a prompt the original line had only because of the card that was swapped out (e.g. a hand trap's chain window): skip that recorded step
