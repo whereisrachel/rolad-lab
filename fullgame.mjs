@@ -8,7 +8,11 @@ import fs from 'fs';
 import { parseYdk, findCard, name } from './src/cards.mjs'; import * as E from './src/engine.mjs'; import { autoAdvance } from './src/auto.mjs';
 import { searchT1 } from './src/searchplayer.mjs'; import { disruption, setHT } from './src/disrupt.mjs'; import { measured } from './src/measured.mjs';
 // Nov 30: t.measured -> board value = max(old ROLAD rules, engine-measured card values) for BOTH players, so opponents know their own good boards
-const dsc = (S2, seat) => t.measured ? Math.max(disruption(S2, seat), measured(S2, seat)) : disruption(S2, seat);
+// Dec 1: seats with deck rules (data/deckrules) are valued by their rules' threat + measured staples (cards not in the rules), others as before
+let RULES = null; const threatOf = (S2, seat) => { const ru = RULES && RULES[seat]; if (!ru) return null; const me = E.teamOf(S2.game, seat); let v = 0; const seen = new Set();
+  for (const loc of [E.L.MZONE, E.L.SZONE]) for (const c of S2.lb.duelQueryLocation(S2.h, { flags: 0x1, controller: me, location: loc }).filter(c => c && c.code)) { const n = name(c.code); if (seen.has(n)) continue; seen.add(n); if (ru.cards[n]) v += ru.cards[n].threat || 0; }
+  return v; };
+const dsc = (S2, seat) => { const th = threatOf(S2, seat); if (th != null) return th + measured(S2, seat); return t.measured ? Math.max(disruption(S2, seat), measured(S2, seat)) : disruption(S2, seat); };
 setHT(0); process.env.CANON = '1'; process.env.LIGHT = '1';
 const t = JSON.parse(process.argv[2]);
 const ME = parseYdk(fs.readFileSync(t.deck || 'decks/L2-vand3.ydk', 'utf8')), OPP = parseYdk(fs.readFileSync(t.opp || 'decks/o_ss_panama.ydk', 'utf8'));
@@ -18,17 +22,25 @@ let mine = shuf(ME.main, rng(1000 + (t.seed ?? 7)));
 if (t.hand) { const h = []; for (const n of t.hand) { const c = findCard(n); const code = Array.isArray(c) ? c[0] : c; const i = mine.findIndex(k => name(k) === name(code)); if (i >= 0) h.push(mine.splice(i, 1)[0]); else h.push(code); } mine = [...h, ...mine]; }
 // Nov 30 (calibration 1b): replay a library line exactly — its record's deck order (card codes after the hand) instead of a shuffle
 if (Array.isArray(t.order) && t.order.length) mine = t.order.slice(); // full deck order incl. the hand, as stored in the library record (with t.extra and t.gseed it replays the line exactly)
-const theirs = shuf(OPP.main, rng(t.oppSeed ?? 1));
+let theirs = shuf(OPP.main, rng(t.oppSeed ?? 1));
+const oppKey = (t.opp || '').replace(/^.*\//, '').replace(/\.ydk$/, '');
+if (t.oppRules && fs.existsSync(`data/deckrules/${oppKey}.json`)) RULES = { 1: JSON.parse(fs.readFileSync(`data/deckrules/${oppKey}.json`, 'utf8')) };
+// Dec 1: the opponent holds its interruptions for your key cards (value = how much your line loses when that card is stopped, from the hand-trap pivot runs)
+let OPPCHOKE = null; if (t.oppRules && fs.existsSync('data/choke-final-br.json')) { const values = JSON.parse(fs.readFileSync('data/choke-final-br.json', 'utf8')); OPPCHOKE = { values, must: ['Medius the Pure', 'Pendulum Treasure', 'Small World', 'Prohibited Power Patron Portal - Terminus', 'Ragged Records of Rites'], thr: t.oppThr ?? 3.0, top: 3.8 }; }
+let OPPB = null; if (t.oppBoard && fs.existsSync('data/opp-boards.json')) { const B = JSON.parse(fs.readFileSync('data/opp-boards.json', 'utf8'))[oppKey]; if (B) { const cod = (n) => { const c = findCard(n); return Array.isArray(c) ? c[0] : c; };
+  OPPB = B.filter(b => b.loc !== 'HAND').map(b => ({ ...b, code: cod(b.card) })); const hc = B.filter(b => b.loc === 'HAND').map(b => cod(b.card));
+  for (const c of hc) { const i = theirs.indexOf(c); if (i >= 0) theirs.splice(i, 1); } theirs = [...hc, ...theirs]; } }
 // stronger openings (Nov 27): each player's FIRST turn (the combo turn) can get more search time than later turns: t1Minutes {0: me, 1: opp}
 const mins = (A, T) => (T <= 2 && t.t1Minutes && t.t1Minutes[A] != null) ? Math.max(t.t1Minutes[A], (A ? t.oppMinutes : t.minutes) ?? 1) : ((A ? t.oppMinutes : t.minutes) ?? 1);
 const FIRST = t.first === 'me' ? 0 : 1, MAXT = t.maxTurns ?? 10, MIN = { 0: t.minutes ?? 1, 1: t.oppMinutes ?? 1 };
 const game = { id: 'fg', seed: String(t.gseed ?? t.seed ?? 7), first: FIRST, lab: true,
   seats: { 0: { name: 'A', deck: { main: mine, extra: (t.extra || ME.extra).slice(), side: [] }, hand: mine.slice(0, 5) }, 1: { name: 'o', deck: { ...OPP, main: theirs }, hand: theirs.slice(0, 5) } },
-  responses: [], cursor: { 0: 0, 1: 0 }, goldfish: [], bot: {}, script: { 0: ['any'], 1: ['any'] }, stopAfterTurn: null };
+  responses: [], cursor: { 0: 0, 1: 0 }, goldfish: [], bot: {}, script: { 0: ['any'], 1: ['any'] }, stopAfterTurn: null, ...(RULES ? { rules: RULES } : {}), ...(OPPB ? { preset: { 1: OPPB } } : {}) };
 // your hand traps hit their key cards when a bottleneck file exists for their deck (same as the going-second test)
 const chokeFile = `data/choke-${(t.opp || 'decks/o_ss_panama.ydk').replace(/^.*\//, '').replace(/\.ydk$/, '')}.json`;
+if (OPPCHOKE) { game.choke = { ...(game.choke || {}), 1: OPPCHOKE }; }
 if (fs.existsSync(chokeFile)) { const values = JSON.parse(fs.readFileSync(chokeFile, 'utf8')); const sorted = Object.values(values).sort((p, q) => q - p);
-  game.choke = { 0: { values, must: ['Sky Striker Mobilize - Engage!', 'Sky Striker Ace - Kagari', 'Branded Fusion', 'Aluber the Jester of Despia', 'Fallen of Albaz'], thr: Math.max(0.5, sorted[Math.min(3, sorted.length - 1)] ?? 0.5), top: Math.max(1, sorted[Math.min(1, sorted.length - 1)] ?? 1) } }; }
+  game.choke = { ...(game.choke || {}), 0: { values, must: ['Sky Striker Mobilize - Engage!', 'Sky Striker Ace - Kagari', 'Branded Fusion', 'Aluber the Jester of Despia', 'Fallen of Albaz'], thr: Math.max(0.5, sorted[Math.min(3, sorted.length - 1)] ?? 0.5), top: Math.max(1, sorted[Math.min(1, sorted.length - 1)] ?? 1) } }; }
 const clone = (x) => JSON.parse(JSON.stringify(x, (k, v) => typeof v === 'bigint' ? { $big: v.toString() } : v), (k, v) => (v && typeof v === 'object' && typeof v.$big === 'string') ? BigInt(v.$big) : v); // some answers (e.g. Elfnote's announces) are BigInt (fixed Nov 26)
 const lpOf = (S2, seat) => S2.lp ? S2.lp[E.teamOf(S2.game, seat)] : 8000;
 const atkOf = (S2, seat) => { let s = 0; try { for (const c of (S2.field && S2.field[E.teamOf(S2.game, seat)] && S2.field[E.teamOf(S2.game, seat)].monsters) || []) if (c && c.faceup && c.attack) s += c.atk || 0; } catch {} return s; };
@@ -86,14 +98,15 @@ for (let guard = 0; guard < 60 && !over(S) && S.turn <= MAXT; guard++) {
       const pz = d.options.findIndex(o => /^Pass\b/i.test(o.label)); if (pz >= 0) { if (!take(pz)) break; continue; }
       if (process.env.DBGT1) { const dd = E.decision(S0, A); console.error('T1 stop at', k, JSON.stringify(t.t1steps[k]), dd && dd.prompt, JSON.stringify((dd && dd.options || []).map(o => o.label)).slice(0, 800)); } break; }
     gq = clone(g0); gq.responses = S0.game.responses.map(e => ({ ...e })); scripted = true; log.push(`T1 guide line: ${k}/${t.t1steps.length} steps as written, then the search`); } catch (e) { log.push('T1 guide line failed: ' + String(e).slice(0, 100)); } }
-  let plan = null; if (!scripted) try { const gp = clone(g0); gp.noHand = { [B]: true }; const rp = await search(gp, mins(A, T) * 0.4); plan = (rp.raw || []).slice(pre.length).filter(e => e.seat === A && !e.auto); } catch {}
+  const skipOpp = !!(t.oppSkipT1 && T === 1 && A === 1); // Dec 1: opponent's turn 1 is the preset end board — no search, straight to End Phase
+  let plan = null; if (!scripted && !skipOpp) try { const gp = clone(g0); gp.noHand = { [B]: true }; const rp = await search(gp, mins(A, T) * 0.4); plan = (rp.raw || []).slice(pre.length).filter(e => e.seat === A && !e.auto); } catch {}
 
   if (plan && plan.length) { const S0 = await sim(g0); let k = 0; const hit = () => S0.game.responses.slice(pre.length).some(e => e.seat === B && /^Activate .*\(hand\)/.test(e.label || ''));
     for (let i = 0; i < 5000 && S0.pending && !over(S0) && S0.turn === T && k < plan.length && !hit(); i++) { autoAdvance(S0); if (!S0.pending || over(S0) || hit()) break; if (pseat(S0) !== A) break; const e = plan[k]; let ok = false;
       try { if (e.label) { const d = E.decision(S0, A); const o = d && d.options.find(x => x.label === e.label); if (o && o.resp) ok = E.push(S0, { seat: A, resp: o.resp, label: o.label }); else ok = E.push(S0, { seat: A, resp: e.resp, label: e.label }); } else ok = E.push(S0, { seat: A, resp: e.resp }); } catch { ok = false; }
       if (!ok) break; k++; }
     gq = clone(g0); gq.responses = S0.game.responses.map(e => ({ ...e })); }
-  let r; try { r = await search(gq, mins(A, T)); } catch { r = { raw: gq.responses }; }
+  let r; if (skipOpp) r = { raw: gq.responses }; else try { r = await search(gq, mins(A, T)); } catch { r = { raw: gq.responses }; }
   const g1 = clone(g0); g1.responses = (r.raw || gq.responses).map(e => ({ ...e })); S = await sim(g1); S.game.goldfish = [B]; S.game.script = { [B]: ['any'] }; S.game.gfTurn = T;
   const bMain = dsc(S, B), aMain = dsc(S, A);
   // 3) battle (not on the first turn of the game): every monster that can attack does; then end the turn
@@ -115,5 +128,6 @@ const lp = [lpOf(S, 0), lpOf(S, 1)]; let winner = null, how = 'turn limit';
 if (lp[1] <= 0) { winner = 'me'; how = 'LP'; } else if (lp[0] <= 0) { winner = 'opp'; how = 'LP'; }
 else if (S.ended) { winner = S.winner === E.teamOf(S.game, 0) ? 'me' : S.winner === E.teamOf(S.game, 1) ? 'opp' : null; how = 'game ended'; }
 else { const d0 = dsc(S, 0), d1 = dsc(S, 1); const edge = (lp[0] - lp[1]) / 2000 + (d0 - d1); if (Math.abs(edge) >= 1.5) { winner = edge > 0 ? 'me' : 'opp'; how = `ahead at turn limit (${edge.toFixed(1)})`; } }
-const out = { winner, turns: S.turn, lp, how, first: FIRST === 0 ? 'me' : 'opp', hand: mine.slice(0, FIRST === 0 ? 5 : 6).map(c => name(c)), log };
+const oppActs = S.game.responses.filter(e => e.seat === 1 && /^Activate /.test(e.label || '')).map(e => (/^Activate (.+?) \(/.exec(e.label) || [])[1] || e.label.slice(9, 40));
+const out = { winner, turns: S.turn, lp, how, oppActs, first: FIRST === 0 ? 'me' : 'opp', hand: mine.slice(0, FIRST === 0 ? 5 : 6).map(c => name(c)), log };
 console.log('GAME ' + JSON.stringify(out));

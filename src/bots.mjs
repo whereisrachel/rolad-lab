@@ -55,7 +55,7 @@ export function policyAnswer(S, seat, pol) {
     if (pol.defense && pol.choke) { const ck = pol.choke; const oppIdx = (G.responses || []).map((r, i) => [r, i]).filter(([r]) => r.seat !== seat && !r.auto && /^Activate /.test(r.label || '')); const last = oppIdx.length ? oppIdx[oppIdx.length - 1][0].label : '';
       const onChain = S.chain && S.chain.length && !lastChainIsOwn(S, seat); const X = onChain ? ((/^Activate (.+?) \(/.exec(last) || [])[1] || '') : ''; const must = (ck.must || []).some(m => X.includes(m)); const val = must ? 99 : ((ck.values || {})[X] ?? 0);
       const oppN = (() => { try { const ot = 1 - teamOf(G, seat); return [L.MZONE, L.SZONE].reduce((n, loc) => n + S.lb.duelQueryLocation(S.h, { flags: 0x1, controller: ot, location: loc }).filter(c => c && c.code).length, 0); } catch { return 9; } })();
-      const isWipe = (l) => /all cards the opponent controls/i.test(l); const kind = (l) => /negate the activation/i.test(l) ? 5 : /negate/i.test(l) ? 4 : isWipe(l) ? (oppN >= 2 ? 3.5 : -1) : /destroy|banish|send 1 card on the field|return .* hand|take control|change .* position/i.test(l) ? 3 : -1;
+      const isWipe = (l) => /all cards the opponent controls/i.test(l); const kind0 = (l) => /negate the activation/i.test(l) ? 5 : /negate/i.test(l) ? 4 : isWipe(l) ? (oppN >= 2 ? 3.5 : -1) : /destroy|banish|send 1 card on the field|return .* hand|take control|change .* position/i.test(l) ? 3 : -1; const CRU = (G.rules && G.rules[seat] && G.rules[seat].cards) || null; const kind = (l) => { const nm = (/^Activate (.+?) \(/.exec(l) || [])[1] || ''; const ru = CRU && CRU[nm]; if (ru) return ru.wipe ? (oppN >= 2 ? 3.5 : -1) : ru.rank; return kind0(l); }; /* Dec 1: deck rules in hold-for-key-card mode too */
       const pick = (ok) => { let bi = -1, br = 0; opts.forEach((o, i) => { if (!/^Activate /.test(o.label) || !ok(o.label) || (pol.noHand && /\(hand\)/.test(o.label))) return; const r = kind(o.label); if (r > br) { br = r; bi = i; } }); return bi; };
       // top targets get your strongest answer; lesser targets get the cheapest answer that still stops them (a hand trap before a board negate)
       const cheapest = () => { let bi = -1, bc = 1e9; opts.forEach((o, i) => { if (!/^Activate /.test(o.label) || (pol.noHand && /\(hand\)/.test(o.label))) return; const r = kind(o.label); if (r < 4) return; const c = r + (/\(hand\)/.test(o.label) ? 0 : 2) + (isWipe(o.label) ? 5 : 0); if (c < bc) { bc = c; bi = i; } }); return bi; };
@@ -69,9 +69,12 @@ export function policyAnswer(S, seat, pol) {
       const NR = [[/Infinite Impermanence|Ash Blossom|Artmage Finmel/, 4], [/Artmage Impasto|Artmage Diactorus/, 5], [/Ghost Ogre|Mind Shuffle|S:P Little Knight|Ars Magna of Infinity/, 3.5],
         [/Droll & Lock Bird|Purification Power Patron|Theorealize Medius|Ars Magna of Purification|Chaos Angel/, 3], [/Lacrima|Junora/, 1.5], [/Nerva the Power Patron|Medicurius/, oppN >= 3 ? 6 : -1],
         [/Artmage Non-Finito/, oppN >= 3 ? 5.5 : 2.5]];
-      const nrank = (l) => { const nm = (/^Activate (.+?) \(/.exec(l) || [])[1] || ''; for (const [re, v] of NR) if (re.test(nm)) return v; return -1; };
+      // Dec 1: per-deck defense rules (data/deckrules/<deck>.json via game.rules[seat]) come first — archetype cards whose labels don't say 'negate'
+      const RU = (G.rules && G.rules[seat] && G.rules[seat].cards) || null;
+      const rrule = (l) => { if (!RU) return null; const nm = (/^Activate (.+?) \(/.exec(l) || [])[1] || ''; return RU[nm] || null; };
+      const nrank = (l) => { const ru = rrule(l); if (ru) return ru.wipe ? (oppN >= 3 ? ru.rank : -1) : ru.rank; const nm = (/^Activate (.+?) \(/.exec(l) || [])[1] || ''; for (const [re, v] of NR) if (re.test(nm)) return v; return -1; };
       const onCh = !!(S.chain && S.chain.length && !lastChainIsOwn(S, seat));
-      let bi = -1, br = 0; opts.forEach((o, i) => { if (!/^Activate /.test(o.label) || (pol.noHand && /\(hand\)/.test(o.label))) return; let r = Math.max(rank(o.label), nrank(o.label)); if (!onCh && r < 5.5) r = -1; if (r > br) { br = r; bi = i; } });
+      let bi = -1, br = 0; opts.forEach((o, i) => { if (!/^Activate /.test(o.label) || (pol.noHand && /\(hand\)/.test(o.label))) return; let r = Math.max(rank(o.label), nrank(o.label)); const ru = rrule(o.label); if (ru && ru.rank < 0) r = -1; if (!onCh && r < 5.5 && !(ru && ru.open && r >= 2 && oppN >= 2)) r = -1; /* open quick effects (Comic Cat, Seraphim...) once the opponent has 2+ cards out */ if (r > br) { br = r; bi = i; } });
       return bi >= 0 ? String(bi + 1) : (find(/^Pass/) || '1'); }
     const res = [...scr, ...(bot ? bot.chain : [])];
     return findAny(res) || find(/^Pass/) || '1';

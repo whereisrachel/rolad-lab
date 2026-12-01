@@ -1,0 +1,20 @@
+{"deck":"o_toon","note":"Nov/Dec 2026 Toon (Toon World the Perfect World). rank = defense priority (5 negate activation, 4 negate, 3 removal, 2 extender, -1 never); open = may fire with no chain (Main Phase quick effects); threat = how much the card defends on your turn (used by your search to decide what to break).",
+ "cards":{
+  "Toon Terror":{"rank":5,"threat":1.5},
+  "Mind Scan":{"rank":4,"threat":1},
+  "Comic Cat":{"rank":3,"open":true,"threat":1},
+  "Millennium-Eyes Restrict":{"rank":4,"threat":1.5},
+  "Divine Arsenal AA-ZEUS - Sky Thunder":{"rank":6,"wipe":true,"threat":2},
+  "Evilswarm Exciton Knight":{"rank":6,"wipe":true,"threat":1.5},
+  "Super Starslayer TY-PHON - Sky Crisis":{"rank":-1,"threat":1.5},
+  "Evil Box":{"rank":1.5,"threat":0.5},
+  "I:P Masquerena":{"rank":2,"open":true,"threat":0.5},
+  "W:P Fancy Ball":{"rank":4,"threat":1},
+  "Dark Rebellion Xyz Dragon of the Four Heavenly Dragons":{"rank":2,"threat":0.5},
+  "Number 39: Utopia the Envoy of Light":{"rank":1,"threat":0.5},
+  "Toon World the Perfect World":{"rank":-1,"threat":0.5},
+  "Funny Dark Rabbit":{"rank":-1,"threat":0.3},
+  "S:P Little Knight":{"rank":3.5,"threat":1},
+  "Infinite Impermanence":{"rank":4,"threat":1},
+  "Dominus Impulse":{"rank":4.5,"threat":1}
+ }}

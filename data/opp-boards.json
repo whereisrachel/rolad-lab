@@ -1,6 +1,186 @@
 {
- "o_toon": [{"card":"Toon World the Perfect World","loc":"FZONE","pos":"FACEUP"},{"card":"Comic Cat","loc":"MZONE","seq":1,"pos":"FACEUP_ATTACK"},{"card":"Funny Dark Rabbit","loc":"MZONE","seq":2,"pos":"FACEUP_ATTACK"},{"card":"S:P Little Knight","loc":"MZONE","seq":5,"pos":"FACEUP_ATTACK"},{"card":"Toon Terror","loc":"SZONE","seq":1,"pos":"FACEDOWN"},{"card":"Infinite Impermanence","loc":"SZONE","seq":2,"pos":"FACEDOWN"},{"card":"Ash Blossom & Joyous Spring","loc":"HAND"},{"card":"Effect Veiler","loc":"HAND"}],
- "o_typhoon": [{"card":"Radiant Typhoon Varuroon, the Marine Eidolon","loc":"MZONE","seq":5,"pos":"FACEUP_ATTACK"},{"card":"Hraesvelgr, the Desperate Doom Eagle","loc":"MZONE","seq":1,"pos":"FACEUP_ATTACK"},{"card":"Radiant Typhoon Meghala","loc":"MZONE","seq":2,"pos":"FACEUP_ATTACK"},{"card":"Mystical Space Typhoon","loc":"SZONE","seq":1,"pos":"FACEDOWN"},{"card":"Mystical Space Typhoon","loc":"SZONE","seq":2,"pos":"FACEDOWN"},{"card":"Radiant Typhoon Mandate","loc":"SZONE","seq":3,"pos":"FACEUP"},{"card":"Radiant Typhoon Fonix, the Great Flame","loc":"GRAVE"},{"card":"Ash Blossom & Joyous Spring","loc":"HAND"},{"card":"Droll & Lock Bird","loc":"HAND"}],
- "o_elfnote": [{"card":"Elfnote Seraphim Strelitzia","loc":"MZONE","seq":2,"pos":"FACEUP_ATTACK"},{"card":"Ravenous Crocodragon Archethys","loc":"MZONE","seq":1,"pos":"FACEUP_ATTACK"},{"card":"Elfnotes: Rhapsodia of Madness","loc":"SZONE","seq":2,"pos":"FACEUP"},{"card":"Infinite Impermanence","loc":"SZONE","seq":1,"pos":"FACEDOWN"},{"card":"Elfnote Lucina","loc":"GRAVE"},{"card":"Elfnote Regina","loc":"HAND"},{"card":"Ash Blossom & Joyous Spring","loc":"HAND"},{"card":"Effect Veiler","loc":"HAND"}],
- "o_angelechy": [{"card":"Angelechy Endgame Problem","loc":"FZONE","pos":"FACEUP"},{"card":"Angelechy Castellan","loc":"MZONE","seq":1,"pos":"FACEUP_ATTACK"},{"card":"Angelechy Shatranga","loc":"MZONE","seq":2,"pos":"FACEUP_ATTACK"},{"card":"Chaos Angel","loc":"MZONE","seq":3,"pos":"FACEUP_ATTACK"},{"card":"Angelechy Verdict","loc":"SZONE","seq":1,"pos":"FACEDOWN"},{"card":"Dominus Purge","loc":"SZONE","seq":2,"pos":"FACEDOWN"},{"card":"Ash Blossom & Joyous Spring","loc":"HAND"},{"card":"Ghost Ogre & Snow Rabbit","loc":"HAND"}]
+"o_toon": [
+{
+"card": "Toon World the Perfect World",
+"loc": "SZONE",
+"pos": "FACEUP",
+"seq": 5
+},
+{
+"card": "Comic Cat",
+"loc": "MZONE",
+"seq": 1,
+"pos": "FACEUP_ATTACK"
+},
+{
+"card": "Funny Dark Rabbit",
+"loc": "MZONE",
+"seq": 2,
+"pos": "FACEUP_ATTACK"
+},
+{
+"card": "S:P Little Knight",
+"loc": "MZONE",
+"seq": 5,
+"pos": "FACEUP_ATTACK"
+},
+{
+"card": "Toon Terror",
+"loc": "SZONE",
+"seq": 1,
+"pos": "FACEDOWN"
+},
+{
+"card": "Infinite Impermanence",
+"loc": "SZONE",
+"seq": 2,
+"pos": "FACEDOWN"
+},
+{
+"card": "Ash Blossom & Joyous Spring",
+"loc": "HAND"
+},
+{
+"card": "Effect Veiler",
+"loc": "HAND"
+}
+],
+"o_typhoon": [
+{
+"card": "Radiant Typhoon Varuroon, the Marine Eidolon",
+"loc": "MZONE",
+"seq": 5,
+"pos": "FACEUP_ATTACK"
+},
+{
+"card": "Hraesvelgr, the Desperate Doom Eagle",
+"loc": "MZONE",
+"seq": 1,
+"pos": "FACEUP_ATTACK"
+},
+{
+"card": "Radiant Typhoon Meghala",
+"loc": "MZONE",
+"seq": 2,
+"pos": "FACEUP_ATTACK"
+},
+{
+"card": "Mystical Space Typhoon",
+"loc": "SZONE",
+"seq": 1,
+"pos": "FACEDOWN"
+},
+{
+"card": "Mystical Space Typhoon",
+"loc": "SZONE",
+"seq": 2,
+"pos": "FACEDOWN"
+},
+{
+"card": "Radiant Typhoon Mandate",
+"loc": "SZONE",
+"seq": 3,
+"pos": "FACEUP"
+},
+{
+"card": "Radiant Typhoon Fonix, the Great Flame",
+"loc": "GRAVE"
+},
+{
+"card": "Ash Blossom & Joyous Spring",
+"loc": "HAND"
+},
+{
+"card": "Droll & Lock Bird",
+"loc": "HAND"
+}
+],
+"o_elfnote": [
+{
+"card": "Elfnote Seraphim Strelitzia",
+"loc": "MZONE",
+"seq": 2,
+"pos": "FACEUP_ATTACK"
+},
+{
+"card": "Ravenous Crocodragon Archethys",
+"loc": "MZONE",
+"seq": 1,
+"pos": "FACEUP_ATTACK"
+},
+{
+"card": "Elfnotes: Rhapsodia of Madness",
+"loc": "SZONE",
+"seq": 2,
+"pos": "FACEUP"
+},
+{
+"card": "Infinite Impermanence",
+"loc": "SZONE",
+"seq": 1,
+"pos": "FACEDOWN"
+},
+{
+"card": "Elfnote Lucina",
+"loc": "GRAVE"
+},
+{
+"card": "Elfnote Regina",
+"loc": "HAND"
+},
+{
+"card": "Ash Blossom & Joyous Spring",
+"loc": "HAND"
+},
+{
+"card": "Effect Veiler",
+"loc": "HAND"
+}
+],
+"o_angelechy": [
+{
+"card": "Angelechy Endgame Problem",
+"loc": "SZONE",
+"pos": "FACEUP",
+"seq": 5
+},
+{
+"card": "Angelechy Castellan",
+"loc": "MZONE",
+"seq": 1,
+"pos": "FACEUP_ATTACK"
+},
+{
+"card": "Angelechy Shatranga",
+"loc": "MZONE",
+"seq": 2,
+"pos": "FACEUP_ATTACK"
+},
+{
+"card": "Chaos Angel",
+"loc": "MZONE",
+"seq": 3,
+"pos": "FACEUP_ATTACK"
+},
+{
+"card": "Angelechy Verdict",
+"loc": "SZONE",
+"seq": 1,
+"pos": "FACEDOWN"
+},
+{
+"card": "Dominus Purge",
+"loc": "SZONE",
+"seq": 2,
+"pos": "FACEDOWN"
+},
+{
+"card": "Ash Blossom & Joyous Spring",
+"loc": "HAND"
+},
+{
+"card": "Ghost Ogre & Snow Rabbit",
+"loc": "HAND"
+}
+]
 }

@@ -1,0 +1,22 @@
+{"deck":"o_elfnote_am","note":"Nov/Dec 2026 Elfnote. Same fields as o_toon.json.",
+ "cards":{
+  "Elfnotes: Rhapsodia of Madness":{"rank":4,"threat":1.5},
+  "Elfnote Seraphim Strelitzia":{"rank":2,"open":true,"threat":1},
+  "Elfnote Power Patron":{"rank":2.5,"open":true,"threat":1},
+  "Elfnote June Pride":{"rank":2,"open":true,"threat":1},
+  "Elfnote Lucina":{"rank":1.5,"threat":0.5},
+  "Elfnote Fortuna":{"rank":1.5,"threat":0.5},
+  "Elfnote Regina":{"rank":2,"open":true,"threat":0.5},
+  "Ravenous Crocodragon Archethys":{"rank":3,"threat":1.5},
+  "Diabell, Queen of the White Forest":{"rank":2.5,"threat":1},
+  "Evolzar Lars":{"rank":4,"threat":1.5},
+  "Kewl Tune RS":{"rank":4,"open":true,"threat":1.5},
+  "Number 90: Galaxy-Eyes Photon Lord":{"rank":4,"threat":1.5},
+  "Kuibelt the Blade Dragon":{"rank":3,"threat":0.5},
+  "The Executor of the Underworld - Pluto":{"rank":2,"threat":0.5},
+  "Psychic End Punisher":{"rank":-1,"threat":0.5},
+  "Artmage Diactorus":{"rank":5,"threat":1.5},
+  "Medicurius the Power Patron of Illusions":{"rank":3,"threat":1},
+  "S:P Little Knight":{"rank":3.5,"threat":1},
+  "Infinite Impermanence":{"rank":4,"threat":1}
+ }}
