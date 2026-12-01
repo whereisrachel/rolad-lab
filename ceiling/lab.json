@@ -1,1 +1,1 @@
-{"id":"calib2","script":"calib2.mjs","args":{"id":"calib2","deck":"decks/final-br.ydk","n":40,"min":0.5,"omin":0.5,"t1":1.5,"turns":10}}
+{"id":"cardprobe","script":"cardprobes.mjs","args":{"id":"cardprobe","items":"data/probe_items.json","seeds":3}}
