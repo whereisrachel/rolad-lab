@@ -14,12 +14,14 @@ const rng = (s) => { let x = (s >>> 0) || 1; return () => (x = (x * 1664525 + 10
 const shuf = (arr, r) => { const a = arr.slice(); for (let k = a.length - 1; k > 0; k--) { const j = Math.floor(r() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; } return a; };
 let mine = shuf(ME.main, rng(1000 + (t.seed ?? 7)));
 if (t.hand) { const h = []; for (const n of t.hand) { const c = findCard(n); const code = Array.isArray(c) ? c[0] : c; const i = mine.findIndex(k => name(k) === name(code)); if (i >= 0) h.push(mine.splice(i, 1)[0]); else h.push(code); } mine = [...h, ...mine]; }
+// Nov 30 (calibration 1b): replay a library line exactly — its record's deck order (card codes after the hand) instead of a shuffle
+if (Array.isArray(t.order) && t.order.length) mine = t.order.slice(); // full deck order incl. the hand, as stored in the library record (with t.extra and t.gseed it replays the line exactly)
 const theirs = shuf(OPP.main, rng(t.oppSeed ?? 1));
 // stronger openings (Nov 27): each player's FIRST turn (the combo turn) can get more search time than later turns: t1Minutes {0: me, 1: opp}
 const mins = (A, T) => (T <= 2 && t.t1Minutes && t.t1Minutes[A] != null) ? Math.max(t.t1Minutes[A], (A ? t.oppMinutes : t.minutes) ?? 1) : ((A ? t.oppMinutes : t.minutes) ?? 1);
 const FIRST = t.first === 'me' ? 0 : 1, MAXT = t.maxTurns ?? 10, MIN = { 0: t.minutes ?? 1, 1: t.oppMinutes ?? 1 };
-const game = { id: 'fg', seed: String(t.seed ?? 7), first: FIRST, lab: true,
-  seats: { 0: { name: 'A', deck: { main: mine, extra: ME.extra.slice(), side: [] }, hand: mine.slice(0, 5) }, 1: { name: 'o', deck: { ...OPP, main: theirs }, hand: theirs.slice(0, 5) } },
+const game = { id: 'fg', seed: String(t.gseed ?? t.seed ?? 7), first: FIRST, lab: true,
+  seats: { 0: { name: 'A', deck: { main: mine, extra: (t.extra || ME.extra).slice(), side: [] }, hand: mine.slice(0, 5) }, 1: { name: 'o', deck: { ...OPP, main: theirs }, hand: theirs.slice(0, 5) } },
   responses: [], cursor: { 0: 0, 1: 0 }, goldfish: [], bot: {}, script: { 0: ['any'], 1: ['any'] }, stopAfterTurn: null };
 // your hand traps hit their key cards when a bottleneck file exists for their deck (same as the going-second test)
 const chokeFile = `data/choke-${(t.opp || 'decks/o_ss_panama.ydk').replace(/^.*\//, '').replace(/\.ydk$/, '')}.json`;
@@ -71,7 +73,7 @@ for (let guard = 0; guard < 60 && !over(S) && S.turn <= MAXT; guard++) {
     gq = clone(g0); gq.responses = S0.game.responses.map(e => ({ ...e })); scripted = true; log.push(`T1 designed line: ${k}/${steps.length} steps, then the search`); } catch (e) { log.push('T1 designed line failed: ' + String(e).slice(0, 100)); } }
   else if (T === 1 && A === 0 && Array.isArray(t.t1steps) && t.t1steps.length) { try { const S0 = await sim(g0); let k = 0;
     for (let gd = 0; gd < 900 && S0.pending && !over(S0) && S0.turn === T && k < t.t1steps.length; gd++) { autoAdvance(S0); if (!S0.pending || over(S0)) break; if (pseat(S0) !== A) break;
-      const d = E.decision(S0, A); if (!d || !d.options.length) break; const st = String(t.t1steps[k]).trim().toLowerCase(); const j = d.options.findIndex(o => o.label.toLowerCase().includes(st));
+      const d = E.decision(S0, A); if (!d || !d.options.length) break; const st = String(t.t1steps[k]).trim().toLowerCase(); let j = d.options.findIndex(o => o.label.toLowerCase() === st); if (j < 0) j = d.options.findIndex(o => o.label.toLowerCase().includes(st)); // exact label first (Nov 30: 'Black Chaos' also matched 'Magician of Dark Chaos - Black Chaos')
       if (process.env.DBGT1 === '2') console.error('STEP', k, JSON.stringify(st).slice(0, 60), '| prompt', d.prompt, '|', d.options.slice(0, 4).map(o => o.label.slice(0, 50)).join(' || '));
       const take = (jj) => { const o = d.options[jj]; if (o.resp === undefined) { const a = E.answer(S0, A, String(jj + 1)); if (!a || !a.resps) return false; for (const r of a.resps) E.push(S0, { seat: A, resp: r.resp, label: r.label }); return true; } return !!E.push(S0, { seat: A, resp: o.resp, label: o.label }); };
       if (j >= 0) { if (!take(j)) break; k++; continue; }
