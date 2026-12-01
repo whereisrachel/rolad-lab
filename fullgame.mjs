@@ -6,7 +6,9 @@
 // Result line: GAME { winner: 'me' | 'opp' | null, turns, lp: [mine, theirs], how, hand, log }
 import fs from 'fs';
 import { parseYdk, findCard, name } from './src/cards.mjs'; import * as E from './src/engine.mjs'; import { autoAdvance } from './src/auto.mjs';
-import { searchT1 } from './src/searchplayer.mjs'; import { disruption, setHT } from './src/disrupt.mjs';
+import { searchT1 } from './src/searchplayer.mjs'; import { disruption, setHT } from './src/disrupt.mjs'; import { measured } from './src/measured.mjs';
+// Nov 30: t.measured -> board value = max(old ROLAD rules, engine-measured card values) for BOTH players, so opponents know their own good boards
+const dsc = (S2, seat) => t.measured ? Math.max(disruption(S2, seat), measured(S2, seat)) : disruption(S2, seat);
 setHT(0); process.env.CANON = '1'; process.env.LIGHT = '1';
 const t = JSON.parse(process.argv[2]);
 const ME = parseYdk(fs.readFileSync(t.deck || 'decks/L2-vand3.ydk', 'utf8')), OPP = parseYdk(fs.readFileSync(t.opp || 'decks/o_ss_panama.ydk', 'utf8'));
@@ -48,8 +50,8 @@ for (let guard = 0; guard < 60 && !over(S) && S.turn <= MAXT; guard++) {
   if (over(S)) break;
   if (!(S.pending && S.pending.type === E.M.SELECT_IDLECMD && pseat(S) === A && S.turn === T)) { log.push(`T${T}: no main phase reached`); break; }
   const pre = S.game.responses.map(e => ({ ...e })); const g0 = clone(S.game); g0.responses = pre; g0.goldfish = [B]; g0.script = { [B]: ['any'] }; g0.gfTurn = T;
-  const bBefore = disruption(S, B), lpB0 = lpOf(S, B);
-  const evalFn = (S2) => { const th = disruption(S2, B), mi = disruption(S2, A); const lpB = lpOf(S2, B); return 0.8 * mi - 1.2 * th + (th < 1 ? Math.min(atkOf(S2, A), Math.max(0, lpB)) / 1500 : 0) + (lpB <= 0 ? 20 : 0); };
+  const bBefore = dsc(S, B), lpB0 = lpOf(S, B);
+  const evalFn = (S2) => { const th = dsc(S2, B), mi = dsc(S2, A); const lpB = lpOf(S2, B); return 0.8 * mi - 1.2 * th + (th < 1 ? Math.min(atkOf(S2, A), Math.max(0, lpB)) / 1500 : 0) + (lpB <= 0 ? 20 : 0); };
   const search = (gg, mins) => searchT1(clone(gg), { seat: A, turn: T, ms: mins * 60000, nrpa: 3, seed: (t.sseed || 1) + T, evalFn });
   // 2) plan without seeing B's hand, play the plan until one of B's hand cards goes off, then re-plan
   // Nov 25: going first with a guide line (t.t1steps): turn 1 plays the guide's steps as written (labels matched like play.mjs) until one no longer
@@ -93,7 +95,7 @@ for (let guard = 0; guard < 60 && !over(S) && S.turn <= MAXT; guard++) {
     gq = clone(g0); gq.responses = S0.game.responses.map(e => ({ ...e })); }
   let r; try { r = await search(gq, mins(A, T)); } catch { r = { raw: gq.responses }; }
   const g1 = clone(g0); g1.responses = (r.raw || gq.responses).map(e => ({ ...e })); S = await sim(g1); S.game.goldfish = [B]; S.game.script = { [B]: ['any'] }; S.game.gfTurn = T;
-  const bMain = disruption(S, B), aMain = disruption(S, A);
+  const bMain = dsc(S, B), aMain = dsc(S, A);
   // 3) battle (not on the first turn of the game): every monster that can attack does; then end the turn
   let attacks = 0;
   for (let i = 0; i < 400 && S.pending && !over(S) && S.turn === T; i++) { autoAdvance(S); if (!S.pending || over(S) || S.turn !== T) break; if (pseat(S) !== A) break;
@@ -112,6 +114,6 @@ for (let guard = 0; guard < 60 && !over(S) && S.turn <= MAXT; guard++) {
 const lp = [lpOf(S, 0), lpOf(S, 1)]; let winner = null, how = 'turn limit';
 if (lp[1] <= 0) { winner = 'me'; how = 'LP'; } else if (lp[0] <= 0) { winner = 'opp'; how = 'LP'; }
 else if (S.ended) { winner = S.winner === E.teamOf(S.game, 0) ? 'me' : S.winner === E.teamOf(S.game, 1) ? 'opp' : null; how = 'game ended'; }
-else { const d0 = disruption(S, 0), d1 = disruption(S, 1); const edge = (lp[0] - lp[1]) / 2000 + (d0 - d1); if (Math.abs(edge) >= 1.5) { winner = edge > 0 ? 'me' : 'opp'; how = `ahead at turn limit (${edge.toFixed(1)})`; } }
+else { const d0 = dsc(S, 0), d1 = dsc(S, 1); const edge = (lp[0] - lp[1]) / 2000 + (d0 - d1); if (Math.abs(edge) >= 1.5) { winner = edge > 0 ? 'me' : 'opp'; how = `ahead at turn limit (${edge.toFixed(1)})`; } }
 const out = { winner, turns: S.turn, lp, how, first: FIRST === 0 ? 'me' : 'opp', hand: mine.slice(0, FIRST === 0 ? 5 : 6).map(c => name(c)), log };
 console.log('GAME ' + JSON.stringify(out));
