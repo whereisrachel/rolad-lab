@@ -6,7 +6,7 @@
 //  3. Score: does a bigger turn-1 board score actually win more full games? (going first: our board; going second: theirs)
 //  4. Bot sanity: are win rates plausible for real matchups (a 95% win rate vs a meta deck means the opponent bot is weak)
 // node calib2.mjs '<json>' { id, deck, opps, n, min, omin, t1, turns }
-import fs from 'fs'; import os from 'os'; import { spawn } from 'child_process'; import { runRemote, poolDyn } from './src/remote.mjs';
+import fs from 'fs'; import os from 'os'; import { spawn, execSync } from 'child_process'; import { runRemote, poolDyn } from './src/remote.mjs';
 const t = JSON.parse(process.argv[2]); const ID = t.id || 'calib2'; const DECK = t.deck || 'decks/final-br.ydk';
 const OPPS = (t.opps || ['o_angelechy', 'o_artmage', 'o_elfnote', 'o_elfnote_am', 'o_toon', 'o_typhoon']).filter(o => fs.existsSync(`decks/${o}.ydk`));
 const N = t.n ?? 40, MIN = t.min ?? 0.5, OMIN = t.omin ?? 0.5, T1 = t.t1 ?? 1.5, TURNS = t.turns ?? 10;
@@ -17,15 +17,20 @@ const args = (j) => ({ deck: DECK, opp: `decks/${j.opp}.ydk`, seed: j.seed, oppS
 const local = (j) => new Promise(ok => { const p = spawn(process.execPath, ['--no-warnings', '--max-old-space-size=2500', 'fullgame.mjs', JSON.stringify(args(j))], { stdio: ['ignore', 'pipe', 'ignore'] });
   let o = ''; p.stdout.on('data', b => o += b); const tm = setTimeout(() => { try { p.kill(); } catch {} }, LIM * 60000); p.on('close', () => { clearTimeout(tm); ok(o); }); });
 console.log(`calib2 ${ID}: ${jobs.length} games (${OPPS.length} opponents x 2 sides x ${N} deals x 2 replays)`); let done = 0;
-await poolDyn(jobs, Math.max(1, os.cpus().length - 1), async (j, remote) => { let o = null;
-  if (remote) { const r = await runRemote('fullgame.mjs', args(j), { files: [DECK, `decks/${j.opp}.ydk`, `data/choke-${j.opp}.json`], est: LIM * 0.5, timeoutMs: (LIM + 5) * 60000 }); o = r && r.stdout; }
-  if (!o) o = await local(j); const m = /GAME (.*)/.exec(o || ''); j.r = m ? JSON.parse(m[1]) : null; if (++done % 20 === 0) console.log(`progress ${done}/${jobs.length}`); });
+// live snapshot (GitHub runs only, Nov 30): push the partial report to branch lab-<id> at most every 15 min, so a bad run can be stopped early
+let lastLive = 0;
+function live(force) { if (!process.env.LIVE_TOKEN || !process.env.LIVE_REPO) return; if (!force && Date.now() - lastLive < 15 * 60000) return; lastLive = Date.now();
+  try { const dir = `/tmp/live-${ID}`; fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir + '/reports', { recursive: true }); fs.mkdirSync(dir + '/results', { recursive: true });
+    fs.copyFileSync(`reports/${ID}.md`, `${dir}/reports/${ID}.md`); if (fs.existsSync(`results/${ID}.json`)) fs.copyFileSync(`results/${ID}.json`, `${dir}/results/${ID}.json`);
+    const sh = (c) => execSync(c, { cwd: dir, stdio: 'ignore' }); sh('git init -q . && git config user.name rolad-lab && git config user.email noreply@github.com && git add -A && git commit -qm "live ' + ID + '"');
+    sh(`git push -q -f "https://x-access-token:${process.env.LIVE_TOKEN}@github.com/${process.env.LIVE_REPO}.git" HEAD:refs/heads/lab-${ID}`); } catch { console.log('live snapshot push failed'); } }
+function report(partial) {
 const ok = jobs.filter(j => j.r); const pts = (r) => r.winner === 'me' ? 1 : r.winner === 'opp' ? 0 : 0.5;
 const t1 = (r, who) => { const l = (r.log || []).find(x => x.startsWith(`T1 ${who}:`) || x.startsWith(`T2 ${who}:`)); const m = l && /board ([\d.]+)/.exec(l); return m ? +m[1] : null; };
 for (const j of ok) { j.myT1 = j.side === 'first' ? t1(j.r, 'you') : null; j.oppT1 = j.side === 'second' ? t1(j.r, 'opp') : null; j.p = pts(j.r); }
 fs.mkdirSync('results', { recursive: true }); fs.writeFileSync(`results/${ID}.json`, JSON.stringify(ok.map(j => ({ opp: j.opp, side: j.side, rep: j.rep, seed: j.seed, p: j.p, myT1: j.myT1, oppT1: j.oppT1, how: j.r.how, turns: j.r.turns, lp: j.r.lp, hand: j.r.hand, log: j.r.log })))) ;
 const pc = (x) => isNaN(x) ? '-' : (100 * x).toFixed(0) + '%'; const avg = (a) => a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN;
-let md = `# Step 1 calibration ${ID}\n${new Date().toISOString()} · deck ${DECK} · ${N} deals per opponent and side, each played twice (only the search seed differs) · ${MIN}/${OMIN} min per turn, ${T1} min on each first turn · up to ${TURNS} turns · ${jobs.length - ok.length} games failed\n\n`;
+let md = `# Step 1 calibration ${ID}${partial ? ` — PARTIAL, ${ok.length} of ${jobs.length} games so far` : ''}\n${new Date().toISOString()} · deck ${DECK} · ${N} deals per opponent and side, each played twice (only the search seed differs) · ${MIN}/${OMIN} min per turn, ${T1} min on each first turn · up to ${TURNS} turns · ${jobs.length - ok.length} games failed\n\n`;
 // 1. noise
 const pairs = []; for (const a of ok.filter(j => j.rep === 1)) { const b = ok.find(x => x.rep === 2 && x.opp === a.opp && x.side === a.side && x.seed === a.seed); if (b) pairs.push([a, b]); }
 const flip = avg(pairs.map(([a, b]) => a.p !== b.p ? 1 : 0)); const d = pairs.map(([a, b]) => a.p - b.p); const sd = Math.sqrt(avg(d.map(x => x * x)));
@@ -47,4 +52,8 @@ md += `| **all** | **${pc(avg(ok.filter(j => j.side === 'first').map(j => j.p)))
 md += `Opponent's own turn-1 board when they go first: average ${avg(ok.filter(j => j.oppT1 != null).map(j => j.oppT1)).toFixed(1)} (for reference, your average going first: ${avg(ok.filter(j => j.myT1 != null).map(j => j.myT1)).toFixed(1)})\n\n`;
 md += `## Sample games to check by eye\n`;
 for (const o of OPPS) for (const side of ['first', 'second']) { const j = ok.find(x => x.opp === o && x.side === side && x.rep === 1); if (j) md += `\n**${o}, you ${side}, hand ${(j.r.hand || []).join(', ')}** → ${j.p === 1 ? 'WIN' : j.p === 0 ? 'LOSS' : 'undecided'} (${j.r.how}, turn ${j.r.turns}, LP ${j.r.lp.join(' / ')})\n${(j.r.log || []).map(l => '- ' + l).join('\n')}\n`; }
-fs.mkdirSync('reports', { recursive: true }); fs.writeFileSync(`reports/${ID}.md`, md); console.log(md); process.exit(0);
+fs.mkdirSync('reports', { recursive: true }); fs.writeFileSync(`reports/${ID}.md`, md); return md; }
+await poolDyn(jobs, Math.max(1, os.cpus().length - 1), async (j, remote) => { let o = null;
+  if (remote) { const r = await runRemote('fullgame.mjs', args(j), { files: [DECK, `decks/${j.opp}.ydk`, `data/choke-${j.opp}.json`], est: LIM * 0.5, timeoutMs: (LIM + 5) * 60000 }); o = r && r.stdout; }
+  if (!o) o = await local(j); const m = /GAME (.*)/.exec(o || ''); j.r = m ? JSON.parse(m[1]) : null; if (++done % 20 === 0) { console.log(`progress ${done}/${jobs.length}`); try { report(true); live(false); } catch (e) { console.log('partial report failed ' + e); } } });
+console.log(report(false)); process.exit(0);
