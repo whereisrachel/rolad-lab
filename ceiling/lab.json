@@ -1,1 +1,1 @@
-{"id":"calib6","script":"calib3.mjs","args":{"id":"calib6","deckArms":["decks/final-br.ydk","decks/control-weak.ydk"],"thr":2.6,"boardVars":3,"opps":["o_toon","o_elfnote","o_typhoon","o_angelechy"],"sides":["second"],"n":40,"min":0.5,"omin":0.5,"t1":2,"turns":10,"fair":true}}
+{"id":"calib7","script":"calib3.mjs","args":{"id":"calib7","deck":"decks/final-br.ydk","t1Arms":["line","search"],"libDeals":"data/libdeals-br.json","thr":2.6,"opps":["o_toon","o_elfnote","o_typhoon","o_angelechy"],"sides":["first"],"n":40,"min":0.5,"omin":0.5,"t1":2,"turns":10,"fair":true}}
