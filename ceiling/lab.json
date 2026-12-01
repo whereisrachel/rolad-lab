@@ -1,1 +1,1 @@
-{"id":"fiend1","script":"calib3.mjs","args":{"id":"fiend1","deckArms":["decks/final-br.ydk","decks/br-nofiend.ydk"],"thr":2.6,"boardVars":3,"opps":["o_toon","o_elfnote","o_typhoon","o_angelechy"],"sides":["second"],"n":60,"min":0.5,"omin":0.5,"t1":2,"turns":10,"fair":true}}
+{"id":"libfiend","script":"mklib.mjs","args":{"id":"libfiend","decks":["decks/final-br.ydk","decks/br-nofiend.ydk"],"s0":700,"n":60,"minutes":5}}
