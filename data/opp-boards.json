@@ -109,6 +109,12 @@
 "pos": "FACEUP_ATTACK"
 },
 {
+"card": "Kewl Tune RS",
+"loc": "MZONE",
+"seq": 3,
+"pos": "FACEUP_ATTACK"
+},
+{
 "card": "Elfnotes: Rhapsodia of Madness",
 "loc": "SZONE",
 "seq": 2,
@@ -283,6 +289,12 @@
 "pos": "FACEUP_ATTACK"
 },
 {
+"card": "Kewl Tune RS",
+"loc": "MZONE",
+"seq": 3,
+"pos": "FACEUP_ATTACK"
+},
+{
 "card": "Elfnotes: Rhapsodia of Madness",
 "loc": "SZONE",
 "seq": 2,
@@ -300,6 +312,10 @@
 },
 {
 "card": "Mulcharmy Fuwalos",
+"loc": "HAND"
+},
+{
+"card": "Ghost Ogre & Snow Rabbit",
 "loc": "HAND"
 }
 ],

@@ -5,7 +5,7 @@
 // node fullgame.mjs '<json>'  json: { deck, opp: 'decks/o_ss_panama.ydk', seed, oppSeed, first: 'opp' | 'me', minutes: 1, oppMinutes: 1, maxTurns: 10 }
 // Result line: GAME { winner: 'me' | 'opp' | null, turns, lp: [mine, theirs], how, hand, log }
 import fs from 'fs';
-import { parseYdk, findCard, name } from './src/cards.mjs'; import * as E from './src/engine.mjs'; import { autoAdvance } from './src/auto.mjs';
+import { parseYdk, findCard, name, cardDB } from './src/cards.mjs'; import * as E from './src/engine.mjs'; import { autoAdvance } from './src/auto.mjs';
 import { searchT1 } from './src/searchplayer.mjs'; import { disruption, setHT } from './src/disrupt.mjs'; import { measured } from './src/measured.mjs';
 // Nov 30: t.measured -> board value = max(old ROLAD rules, engine-measured card values) for BOTH players, so opponents know their own good boards
 // Dec 1: seats with deck rules (data/deckrules) are valued by their rules' threat + measured staples (cards not in the rules), others as before
@@ -66,6 +66,13 @@ function pickTarget(S2, seat, d) {
   const opt = d.options.find(o => o.idx === pick.i); if (!opt) return false;
   const a2 = E.answer(S2, seat, String(d.options.indexOf(opt) + 1)); if (!a2 || !a2.resps) return false;
   for (const x of a2.resps) if (!E.push(S2, { seat, resp: x.resp, label: x.label })) return false; return true; }
+
+// Dec 1 (Belal: opponent too passive after breaking a board): turn 2+ plans value damage properly — sum ATK of face-up ATTACK-position
+// monsters (engine query), a lethal bonus (+8) when that ATK covers the defender's LP and the defender has nothing left, and zero damage
+// credit when the plan activated a card that stops its own attacks this turn (e.g. Prohibited Power Patron Portal - Terminus). t.oldEval = before.
+let NOATK = null; const noAtkNames = () => { if (!NOATK) { NOATK = new Set(); try { for (const [, v] of cardDB().text) if (v && /you cannot (declare (an )?attacks?|attack)/i.test(v.desc || '')) NOATK.add(v.name); } catch {} } return NOATK; };
+const noAtkThisTurn = (S2, from) => { const N = noAtkNames(); const rs = (S2.game && S2.game.responses) || []; for (let i = from; i < rs.length; i++) { const m = /^Activate (.+?) \(/.exec(rs[i].label || ''); if (m && N.has(m[1])) return true; } return false; };
+const atkPot = (S2, seat) => { let s = 0; for (const m of mons(S2, E.teamOf(S2.game, seat))) if (m && m.up && m.atkPos) s += m.atk || 0; return s; };
 const atkOf = (S2, seat) => { let s = 0; try { for (const c of (S2.field && S2.field[E.teamOf(S2.game, seat)] && S2.field[E.teamOf(S2.game, seat)].monsters) || []) if (c && c.faceup && c.attack) s += c.atk || 0; } catch {} return s; };
 const sim = async (g) => { E.resetLib(); return autoAdvance(await E.simulate(clone(g))); };
 const over = (S2) => S2.ended || lpOf(S2, 0) <= 0 || lpOf(S2, 1) <= 0;
@@ -87,7 +94,10 @@ for (let guard = 0; guard < 60 && !over(S) && S.turn <= MAXT; guard++) {
   if (!(S.pending && S.pending.type === E.M.SELECT_IDLECMD && pseat(S) === A && S.turn === T)) { log.push(`T${T}: no main phase reached`); break; }
   const pre = S.game.responses.map(e => ({ ...e })); const g0 = clone(S.game); g0.responses = pre; g0.goldfish = [B]; g0.script = { [B]: ['any'] }; g0.gfTurn = T;
   const bBefore = dsc(S, B), lpB0 = lpOf(S, B);
-  const evalFn = (S2) => { const th = dsc(S2, B), mi = dsc(S2, A); const lpB = lpOf(S2, B); return 0.8 * mi - 1.2 * th + (th < 1 ? Math.min(atkOf(S2, A), Math.max(0, lpB)) / 1500 : 0) + (lpB <= 0 ? 20 : 0); };
+  const evalFn = t.oldEval ? (S2) => { const th = dsc(S2, B), mi = dsc(S2, A); const lpB = lpOf(S2, B); return 0.8 * mi - 1.2 * th + (th < 1 ? Math.min(atkOf(S2, A), Math.max(0, lpB)) / 1500 : 0) + (lpB <= 0 ? 20 : 0); }
+    : (S2) => { const th = dsc(S2, B), mi = dsc(S2, A); const lpB = lpOf(S2, B); let dm = 0;
+      if (T > 1 && th < 1) { const pot = noAtkThisTurn(S2, pre.length) ? 0 : atkPot(S2, A); dm = Math.min(pot, Math.max(0, lpB)) / 1500 + (pot >= lpB && lpB > 0 ? 8 : 0); }
+      return 0.8 * mi - 1.2 * th + dm + (lpB <= 0 ? 20 : 0); };
   const search = (gg, mins) => searchT1(clone(gg), { seat: A, turn: T, ms: mins * 60000, nrpa: 3, seed: (t.sseed || 1) + T, evalFn });
   // 2) plan without seeing B's hand, play the plan until one of B's hand cards goes off, then re-plan
   // Nov 25: going first with a guide line (t.t1steps): turn 1 plays the guide's steps as written (labels matched like play.mjs) until one no longer
