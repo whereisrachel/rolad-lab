@@ -106,7 +106,19 @@ for (let guard = 0; guard < 60 && !over(S) && S.turn <= MAXT; guard++) {
       try { if (e.label) { const d = E.decision(S0, A); const o = d && d.options.find(x => x.label === e.label); if (o && o.resp) ok = E.push(S0, { seat: A, resp: o.resp, label: o.label }); else ok = E.push(S0, { seat: A, resp: e.resp, label: e.label }); } else ok = E.push(S0, { seat: A, resp: e.resp }); } catch { ok = false; }
       if (!ok) break; k++; }
     gq = clone(g0); gq.responses = S0.game.responses.map(e => ({ ...e })); }
-  let r; if (skipOpp) r = { raw: gq.responses }; else try { r = await search(gq, mins(A, T)); } catch { r = { raw: gq.responses }; }
+  // Dec 1 (t.fair): no peeking. Plan with the other player's hand AND face-down cards hidden, play the plan until one of those hidden cards goes off,
+  // then re-plan from there (again hidden), up to 4 rounds. Before this the final search saw their hand and set cards and played around them.
+  let r; if (skipOpp) r = { raw: gq.responses };
+  else if (t.fair && !scripted) { let gcur = clone(g0); gcur.responses = pre.map(e => ({ ...e })); const tot = mins(A, T);
+    for (let round = 0; round < 4; round++) { const gp = clone(gcur); gp.noHand = { [B]: true }; gp.noSet = { [B]: true }; let rp; try { rp = await search(gp, tot / 4); } catch { break; }
+      const base = gcur.responses.length; const pl = (rp.raw || []).slice(base).filter(e => e.seat === A && !e.auto); if (!pl.length) break;
+      const S0 = await sim(gcur); let k = 0; const hid = () => S0.game.responses.slice(base).some(e => e.seat === B && /^Activate .*\((hand|S\d)\)/.test(e.label || ''));
+      for (let i = 0; i < 5000 && S0.pending && !over(S0) && S0.turn === T && k < pl.length && !hid(); i++) { autoAdvance(S0); if (!S0.pending || over(S0) || hid()) break; if (pseat(S0) !== A) break; const e = pl[k]; let ok = false;
+        try { const d = E.decision(S0, A); const o2 = e.label && d && d.options.find(x => x.label === e.label); ok = o2 && o2.resp !== undefined ? E.push(S0, { seat: A, resp: o2.resp, label: o2.label }) : E.push(S0, { seat: A, resp: e.resp, label: e.label }); } catch { ok = false; }
+        if (!ok) break; k++; }
+      gcur = clone(g0); gcur.responses = S0.game.responses.map(e => ({ ...e })); if (!hid()) break; }
+    r = { raw: gcur.responses }; }
+  else try { r = await search(gq, mins(A, T)); } catch { r = { raw: gq.responses }; }
   const g1 = clone(g0); g1.responses = (r.raw || gq.responses).map(e => ({ ...e })); S = await sim(g1); S.game.goldfish = [B]; S.game.script = { [B]: ['any'] }; S.game.gfTurn = T;
   const bMain = dsc(S, B), aMain = dsc(S, A);
   // 3) battle (not on the first turn of the game): every monster that can attack does; then end the turn
@@ -125,9 +137,11 @@ for (let guard = 0; guard < 60 && !over(S) && S.turn <= MAXT; guard++) {
   if (S.turn === T && !over(S)) { log.push(`T${T}: turn did not end`); break; }
 }
 const lp = [lpOf(S, 0), lpOf(S, 1)]; let winner = null, how = 'turn limit';
+const stalled = log.some(l => /turn did not end|no main phase reached/.test(l));
 if (lp[1] <= 0) { winner = 'me'; how = 'LP'; } else if (lp[0] <= 0) { winner = 'opp'; how = 'LP'; }
 else if (S.ended) { winner = S.winner === E.teamOf(S.game, 0) ? 'me' : S.winner === E.teamOf(S.game, 1) ? 'opp' : null; how = 'game ended'; }
 else { const d0 = dsc(S, 0), d1 = dsc(S, 1); const edge = (lp[0] - lp[1]) / 2000 + (d0 - d1); if (Math.abs(edge) >= 1.5) { winner = edge > 0 ? 'me' : 'opp'; how = `ahead at turn limit (${edge.toFixed(1)})`; } }
 const oppActs = S.game.responses.filter(e => e.seat === 1 && /^Activate /.test(e.label || '')).map(e => (/^Activate (.+?) \(/.exec(e.label) || [])[1] || e.label.slice(9, 40));
-const out = { winner, turns: S.turn, lp, how, oppActs, first: FIRST === 0 ? 'me' : 'opp', hand: mine.slice(0, FIRST === 0 ? 5 : 6).map(c => name(c)), log };
+if (stalled) { winner = null; how = 'stalled'; }
+const out = { winner, turns: S.turn, lp, how, oppActs, stalled, first: FIRST === 0 ? 'me' : 'opp', hand: mine.slice(0, FIRST === 0 ? 5 : 6).map(c => name(c)), log };
 console.log('GAME ' + JSON.stringify(out));
