@@ -1,0 +1,22 @@
+{"deck":"o_angelechy","note":"Dec 2026 Angelechy (Synchro/continuous-spell control + Dominus traps). rank = defense priority (5 negate activation, 4 negate, 3 removal, 2 extender, -1 never); open = may fire with no chain; threat = how much the card defends on your turn.",
+ "cards":{
+  "Angelechy Shatranga":{"rank":3,"open":true,"threat":1.5},
+  "Angelechy Castellan":{"rank":3,"open":true,"threat":1.2},
+  "Angelechy Bastion":{"rank":3,"open":true,"threat":1},
+  "Angelechy Destrier":{"rank":3,"open":true,"threat":1},
+  "Angelechy Enlisted":{"rank":3,"open":true,"threat":1},
+  "Angelechy Seneschal":{"rank":-1,"threat":0.5},
+  "Chaos Angel":{"rank":3,"open":true,"threat":1.2},
+  "Centur-Ion Legatia":{"rank":2,"threat":0.8},
+  "Masterflare Hyperion":{"rank":4,"threat":1.5},
+  "Assault Blackwing - Kusanagi the Gathering Storm":{"rank":-1,"threat":0.5},
+  "Angelechy Verdict":{"rank":4,"threat":1.5},
+  "Angelechy Disturbance":{"rank":3,"threat":1},
+  "Angelechy Endgame Problem":{"rank":3.5,"threat":1.5},
+  "Angelechy Problem":{"rank":2,"threat":0.5},
+  "Angelechy Opposition":{"rank":2,"open":true,"threat":0.5},
+  "Angelechy Opening to e4":{"rank":2,"threat":0.5},
+  "Dominus Purge":{"rank":5,"threat":1},
+  "Dominus Impulse":{"rank":5,"threat":1},
+  "Dominus Spark":{"rank":3,"threat":1}
+ }}

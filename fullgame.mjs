@@ -27,7 +27,7 @@ const oppKey = (t.opp || '').replace(/^.*\//, '').replace(/\.ydk$/, '');
 if (t.oppRules && fs.existsSync(`data/deckrules/${oppKey}.json`)) RULES = { 1: JSON.parse(fs.readFileSync(`data/deckrules/${oppKey}.json`, 'utf8')) };
 // Dec 1: the opponent holds its interruptions for your key cards (value = how much your line loses when that card is stopped, from the hand-trap pivot runs)
 let OPPCHOKE = null; if (t.oppRules && fs.existsSync('data/choke-final-br.json')) { const values = JSON.parse(fs.readFileSync('data/choke-final-br.json', 'utf8')); OPPCHOKE = { values, must: ['Medius the Pure', 'Pendulum Treasure', 'Small World', 'Prohibited Power Patron Portal - Terminus', 'Ragged Records of Rites'], thr: t.oppThr ?? 3.0, top: 3.8 }; }
-let OPPB = null; if (t.oppBoard && fs.existsSync('data/opp-boards.json')) { const B = JSON.parse(fs.readFileSync('data/opp-boards.json', 'utf8'))[oppKey]; if (B) { const cod = (n) => { const c = findCard(n); return Array.isArray(c) ? c[0] : c; };
+let OPPB = null; if (t.oppBoard && fs.existsSync('data/opp-boards.json')) { const B = (() => { const all = JSON.parse(fs.readFileSync('data/opp-boards.json', 'utf8')); const v = t.oppBoardVar | 0; return (v > 1 && all[oppKey + '#' + v]) || all[oppKey]; })(); if (B) { const cod = (n) => { const c = findCard(n); return Array.isArray(c) ? c[0] : c; };
   OPPB = B.filter(b => b.loc !== 'HAND').map(b => ({ ...b, code: cod(b.card) })); const hc = B.filter(b => b.loc === 'HAND').map(b => cod(b.card));
   for (const c of hc) { const i = theirs.indexOf(c); if (i >= 0) theirs.splice(i, 1); } theirs = [...hc, ...theirs]; } }
 // stronger openings (Nov 27): each player's FIRST turn (the combo turn) can get more search time than later turns: t1Minutes {0: me, 1: opp}
@@ -43,6 +43,29 @@ if (fs.existsSync(chokeFile)) { const values = JSON.parse(fs.readFileSync(chokeF
   game.choke = { ...(game.choke || {}), 0: { values, must: ['Sky Striker Mobilize - Engage!', 'Sky Striker Ace - Kagari', 'Branded Fusion', 'Aluber the Jester of Despia', 'Fallen of Albaz'], thr: Math.max(0.5, sorted[Math.min(3, sorted.length - 1)] ?? 0.5), top: Math.max(1, sorted[Math.min(1, sorted.length - 1)] ?? 1) } }; }
 const clone = (x) => JSON.parse(JSON.stringify(x, (k, v) => typeof v === 'bigint' ? { $big: v.toString() } : v), (k, v) => (v && typeof v === 'object' && typeof v.$big === 'string') ? BigInt(v.$big) : v); // some answers (e.g. Elfnote's announces) are BigInt (fixed Nov 26)
 const lpOf = (S2, seat) => S2.lp ? S2.lp[E.teamOf(S2.game, seat)] : 8000;
+
+// Dec 1 (Belal: make the lab more reliable): smart battle — attack only where it pays. Before, every monster attacked and took the first
+// target, so players lost LP attacking into bigger monsters. Now: strongest attacker first; attack if the opponent has no monsters, or if
+// there is a target it beats (ATK-position: our ATK > theirs; DEF-position: our ATK > DEF; face-down: our ATK >= 2000); the target is the
+// biggest one it beats (ATK-position first, for damage). Applies to both players. t.dumbBattle restores the old behaviour.
+const SMART = !t.dumbBattle; let lastAtk = null;
+const mons = (S2, team) => { try { return (S2.lb.duelQueryLocation(S2.h, { flags: E.QFLAGS, controller: team, location: E.L.MZONE }) || []).map((c, seq) => c && c.code ? { seq, atk: c.attack, def: c.defense, up: !!(c.position & 0x5), atkPos: !!(c.position & 0x3) } : null); } catch { return []; } };
+const beats = (a, m) => !m.up ? a >= 2000 : m.atkPos ? a > m.atk : a > m.def;
+function pickAttack(S2, seat, d) {
+  const me = E.teamOf(S2.game, seat), op = 1 - me, my = mons(S2, me), th = mons(S2, op).filter(Boolean);
+  const atks = (S2.pending.attacks || []).map((c, i) => ({ i, atk: (my[c.sequence] || {}).atk ?? 0, direct: !!c.can_direct })).sort((x, y) => y.atk - x.atk);
+  for (const a of atks) { if (!th.length || a.direct || th.some(m => beats(a.atk, m))) { const j = (S2.pending.chains || []).length + a.i; if (/^Attack with/.test((d.options[j] || {}).label || '')) { lastAtk = a; return j; } } }
+  return -1; }
+function pickTarget(S2, seat, d) {
+  const m = S2.pending; if (!m || !m.selects || !m.selects.length) return false; const me = E.teamOf(S2.game, seat);
+  if (!m.selects.every(c => c.location === E.L.MZONE && c.controller !== me)) return false;
+  const th = mons(S2, 1 - me); const a = lastAtk.atk;
+  const cand = m.selects.map((c, i) => ({ i, mm: th[c.sequence] })).filter(x => x.mm);
+  const good = cand.filter(x => beats(a, x.mm)).sort((x, y) => (y.mm.atkPos - x.mm.atkPos) || ((y.mm.atk || 0) - (x.mm.atk || 0)));
+  const pick = good[0] || cand.sort((x, y) => (x.mm.atkPos ? x.mm.atk : x.mm.def) - (y.mm.atkPos ? y.mm.atk : y.mm.def))[0]; if (!pick) return false;
+  const opt = d.options.find(o => o.idx === pick.i); if (!opt) return false;
+  const a2 = E.answer(S2, seat, String(d.options.indexOf(opt) + 1)); if (!a2 || !a2.resps) return false;
+  for (const x of a2.resps) if (!E.push(S2, { seat, resp: x.resp, label: x.label })) return false; return true; }
 const atkOf = (S2, seat) => { let s = 0; try { for (const c of (S2.field && S2.field[E.teamOf(S2.game, seat)] && S2.field[E.teamOf(S2.game, seat)].monsters) || []) if (c && c.faceup && c.attack) s += c.atk || 0; } catch {} return s; };
 const sim = async (g) => { E.resetLib(); return autoAdvance(await E.simulate(clone(g))); };
 const over = (S2) => S2.ended || lpOf(S2, 0) <= 0 || lpOf(S2, 1) <= 0;
@@ -123,11 +146,12 @@ for (let guard = 0; guard < 60 && !over(S) && S.turn <= MAXT; guard++) {
   const g1 = clone(g0); g1.responses = (r.raw || gq.responses).map(e => ({ ...e })); S = await sim(g1); S.game.goldfish = [B]; S.game.script = { [B]: ['any'] }; S.game.gfTurn = T;
   const bMain = dsc(S, B), aMain = dsc(S, A);
   // 3) battle (not on the first turn of the game): every monster that can attack does; then end the turn
-  let attacks = 0;
+  let attacks = 0, bpDone = false; lastAtk = null;
   for (let i = 0; i < 400 && S.pending && !over(S) && S.turn === T; i++) { autoAdvance(S); if (!S.pending || over(S) || S.turn !== T) break; if (pseat(S) !== A) break;
     const ty = S.pending.type; const d = E.decision(S, A); if (!d || !d.options.length) break; let j = -1;
-    if (ty === E.M.SELECT_IDLECMD) { j = T > 1 && !attacks ? d.options.findIndex(o => o.label === 'Go to Battle Phase') : -1; if (j < 0) j = d.options.findIndex(o => /^Go to End Phase/.test(o.label)); }
-    else if (ty === E.M.SELECT_BATTLECMD) { j = d.options.findIndex(o => /^Attack with/.test(o.label)); if (j >= 0) attacks++; if (j < 0) j = d.options.findIndex(o => /End Phase/.test(o.label)); if (j < 0) j = d.options.findIndex(o => /Main Phase 2/.test(o.label)); }
+    if (ty === E.M.SELECT_IDLECMD) { j = T > 1 && !attacks && !bpDone ? d.options.findIndex(o => o.label === 'Go to Battle Phase') : -1; if (j >= 0) bpDone = true; if (j < 0) j = d.options.findIndex(o => /^Go to End Phase/.test(o.label)); }
+    else if (ty === E.M.SELECT_BATTLECMD) { j = SMART ? pickAttack(S, A, d) : d.options.findIndex(o => /^Attack with/.test(o.label)); if (j >= 0) attacks++; if (j < 0) j = d.options.findIndex(o => /End Phase/.test(o.label)); if (j < 0) j = d.options.findIndex(o => /Main Phase 2/.test(o.label)); }
+    else if (SMART && lastAtk && (ty === E.M.SELECT_CARD) && pickTarget(S, A, d)) { lastAtk = null; continue; }
     else { if (!passOne(S, A)) break; continue; }
     if (j < 0) break; const o = d.options[j];
     if (!o.resp || !E.push(S, { seat: A, resp: o.resp, label: o.label })) break; }

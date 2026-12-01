@@ -1,0 +1,21 @@
+{"deck":"o_typhoon","note":"Dec 2026 Radiant Typhoon (MST engine: set MSTs fire Mandate negate, Fonix shuffle, Meghala/Varuroon summons). rank = defense priority; open = may fire with no chain; threat = defense weight.",
+ "cards":{
+  "Mystical Space Typhoon":{"rank":4.5,"open":true,"threat":1.5},
+  "Radiant Typhoon Mandate":{"rank":4.5,"threat":1.5},
+  "Radiant Typhoon Fonix, the Great Flame":{"rank":4,"threat":1.5},
+  "Radiant Typhoon Varuroon, the Vibrant Vortex":{"rank":5,"threat":1.5},
+  "Radiant Typhoon Varuroon, the Marine Eidolon":{"rank":3,"open":true,"threat":1},
+  "Radiant Typhoon Meghala":{"rank":2,"threat":0.5},
+  "Radiant Typhoon Krosea":{"rank":2,"threat":0.3},
+  "Shiina, Twin Tempests of Celestial Thunder":{"rank":4.5,"threat":1.5},
+  "Hraesvelgr, the Desperate Doom Eagle":{"rank":2.5,"threat":0.8},
+  "Super Starslayer TY-PHON - Sky Crisis":{"rank":-1,"threat":1.5},
+  "Number 75: Bamboozling Gossip Shadow":{"rank":5,"threat":1.2},
+  "S:P Little Knight":{"rank":3.5,"threat":1},
+  "Mudragon of the Swamp":{"rank":-1,"threat":0.8},
+  "Elder Entity Norden":{"rank":-1,"threat":0.3},
+  "Super Polymerization":{"rank":4,"threat":1.5},
+  "Radiant Typhoon Vision":{"rank":2,"threat":0.3},
+  "Radiant Typhoon Ascendance":{"rank":2,"threat":0.5},
+  "Radiant Typhoon Chant":{"rank":2,"threat":0.3}
+ }}
