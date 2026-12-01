@@ -87,6 +87,8 @@ export async function simulate(game) {
     const main = buildDeckOrder(sd.deck, Number(seed % 1000000007n) + 17 * seat + 1, sd.hand);
     for (const c of main) lb.duelNewCard(h, { team, duelist: 0, code: c, controller: team, location: L.DECK, sequence: 0, position: P.FACEDOWN_DEFENSE });
     for (const c of sd.deck.extra) lb.duelNewCard(h, { team, duelist: 0, code: c, controller: team, location: L.EXTRA, sequence: 0, position: P.FACEDOWN_DEFENSE });
+    // Nov 30: preset cards (card probe): game.preset[seat] = [{ code, loc: 'MZONE'|'SZONE'|'HAND'|'GRAVE', seq, pos: 'FACEUP_ATTACK'|'FACEDOWN_DEFENSE'|'FACEDOWN'|'FACEUP' }]
+    for (const p of ((game.preset || {})[seat] || [])) lb.duelNewCard(h, { team, duelist: 0, code: p.code, controller: team, location: L[p.loc], sequence: p.seq ?? 0, position: P[p.pos] ?? P.FACEUP_ATTACK });
   }
   lb.startDuel(h);
   S.ri = 0;
