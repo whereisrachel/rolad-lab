@@ -53,7 +53,8 @@ const turnSeat = (S2) => ((S2.turn - 1) % 2 === 0) ? FIRST : 1 - FIRST;
 function passOne(S2, seat, prefer) { const d = E.decision(S2, seat); if (!d || !d.options.length) return false; let j = prefer ? d.options.findIndex(o => prefer.test(o.label)) : -1;
   if (j < 0) j = d.options.findIndex(o => /^(Pass|No|Cancel)\b/.test(o.label)); if (j < 0) j = 0;
   if (d.kind === 'multi' || d.kind === 'sum' || d.kind === 'unselect') { const txt = Array.from({ length: Math.max(1, d.min || 1) }, (_, k) => k + 1).join(' '); const a = E.answer(S2, seat, txt); if (!a || !a.resps) return false; for (const x of a.resps) if (!E.push(S2, { seat, resp: x.resp, label: x.label })) return false; return true; }
-  const o = d.options[j]; return !!(o.resp && E.push(S2, { seat, resp: o.resp, label: o.label })); }
+  const o = d.options[j]; if (o.resp === undefined || d.kind === 'place') { const a = E.answer(S2, seat, String(j + 1)); if (!a || !a.resps) return false; for (const x of a.resps) if (!E.push(S2, { seat, resp: x.resp, label: x.label })) return false; return true; } /* Dec 1: zone prompts (place) stalled the turn */
+  return !!(o.resp && E.push(S2, { seat, resp: o.resp, label: o.label })); }
 const log = []; let S = await sim(game);
 for (let guard = 0; guard < 60 && !over(S) && S.turn <= MAXT; guard++) {
   const A = turnSeat(S), B = 1 - A, T = S.turn; S.game.goldfish = [B]; S.game.script = { [B]: ['any'] }; S.game.gfTurn = T;
