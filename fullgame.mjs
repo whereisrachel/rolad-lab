@@ -73,6 +73,17 @@ function pickTarget(S2, seat, d) {
 let NOATK = null; const noAtkNames = () => { if (!NOATK) { NOATK = new Set(); try { for (const [, v] of cardDB().text) if (v && /you cannot (declare (an )?attacks?|attack)/i.test(v.desc || '')) NOATK.add(v.name); } catch {} } return NOATK; };
 const noAtkThisTurn = (S2, from) => { const N = noAtkNames(); const rs = (S2.game && S2.game.responses) || []; for (let i = from; i < rs.length; i++) { const m = /^Activate (.+?) \(/.exec(rs[i].label || ''); if (m && N.has(m[1])) return true; } return false; };
 const atkPot = (S2, seat) => { let s = 0; for (const m of mons(S2, E.teamOf(S2.game, seat))) if (m && m.up && m.atkPos) s += m.atk || 0; return s; };
+
+// Dec 2 (Belal: a tester that learns): full board snapshot for training data — every card in hand, field, GY, banishment, Extra Deck
+// and Xyz materials for both players, plus LP, deck counts, turn and whose turn. Saved in GAME.states when t.states (default on).
+const snap = (S2, tag) => { try { const out = { tag, turn: S2.turn, lp: [lpOf(S2, 0), lpOf(S2, 1)], p: [] };
+  for (const seat of [0, 1]) { const team = E.teamOf(S2.game, seat); const lb2 = S2.lb, h2 = S2.h;
+    const q = (loc) => (lb2.duelQueryLocation(h2, { flags: E.QFLAGS, controller: team, location: loc }) || []);
+    const cz = (arr) => arr.map((c, i) => c && c.code ? [c.code, i, c.position | 0, c.attack ?? null, c.defense ?? null, (c.overlay_cards || c.xyz_materials || []).length || 0] : null).filter(Boolean);
+    out.p.push({ hand: q(E.L.HAND).filter(c => c && c.code).map(c => c.code), deck: lb2.duelQueryCount(h2, team, E.L.DECK), m: cz(q(E.L.MZONE)), s: cz(q(E.L.SZONE)),
+      gy: q(E.L.GRAVE).filter(c => c && c.code).map(c => c.code), ban: q(E.L.REMOVED).filter(c => c && c.code).map(c => c.code), ex: q(E.L.EXTRA).filter(c => c && c.code).map(c => [c.code, c.position | 0]) }); }
+  return out; } catch (e) { return { tag, err: String(e).slice(0, 80) }; } };
+const STATES = t.states === false ? null : [];
 const atkOf = (S2, seat) => { let s = 0; try { for (const c of (S2.field && S2.field[E.teamOf(S2.game, seat)] && S2.field[E.teamOf(S2.game, seat)].monsters) || []) if (c && c.faceup && c.attack) s += c.atk || 0; } catch {} return s; };
 const sim = async (g) => { E.resetLib(); return autoAdvance(await E.simulate(clone(g))); };
 const over = (S2) => S2.ended || lpOf(S2, 0) <= 0 || lpOf(S2, 1) <= 0;
@@ -92,6 +103,7 @@ for (let guard = 0; guard < 60 && !over(S) && S.turn <= MAXT; guard++) {
   for (let i = 0; i < 300 && S.pending && !over(S); i++) { autoAdvance(S); if (!S.pending || over(S)) break; if (S.pending.type === E.M.SELECT_IDLECMD && pseat(S) === A) break; if (pseat(S) !== A) break; if (!passOne(S, A)) break; }
   if (over(S)) break;
   if (!(S.pending && S.pending.type === E.M.SELECT_IDLECMD && pseat(S) === A && S.turn === T)) { log.push(`T${T}: no main phase reached`); break; }
+  if (STATES) STATES.push(snap(S, 'start'));
   const pre = S.game.responses.map(e => ({ ...e })); const g0 = clone(S.game); g0.responses = pre; g0.goldfish = [B]; g0.script = { [B]: ['any'] }; g0.gfTurn = T;
   const bBefore = dsc(S, B), lpB0 = lpOf(S, B);
   const evalFn = t.oldEval ? (S2) => { const th = dsc(S2, B), mi = dsc(S2, A); const lpB = lpOf(S2, B); return 0.8 * mi - 1.2 * th + (th < 1 ? Math.min(atkOf(S2, A), Math.max(0, lpB)) / 1500 : 0) + (lpB <= 0 ? 20 : 0); }
@@ -168,6 +180,7 @@ for (let guard = 0; guard < 60 && !over(S) && S.turn <= MAXT; guard++) {
   // finish the End Phase (discard to hand size, end-phase effects): A answers with the first legal choice
   for (let i = 0; i < 200 && S.pending && !over(S) && S.turn === T; i++) { autoAdvance(S); if (!S.pending || over(S) || S.turn !== T) break; const ps = pseat(S); if (!passOne(S, ps, ps === A ? /End Phase/ : null)) break; }
   const who = A === 0 ? 'you' : 'opp';
+  if (STATES) STATES.push(snap(S, 'end'));
   log.push(`T${T} ${who}: board ${aMain.toFixed(1)} vs ${bMain.toFixed(1)} (theirs was ${bBefore.toFixed(1)}), attacks ${attacks}, LP you ${lpOf(S, 0)} / opp ${lpOf(S, 1)}`);
   if (S.turn === T && !over(S)) { log.push(`T${T}: turn did not end`); break; }
 }
@@ -178,5 +191,5 @@ else if (S.ended) { winner = S.winner === E.teamOf(S.game, 0) ? 'me' : S.winner 
 else { const d0 = dsc(S, 0), d1 = dsc(S, 1); const edge = (lp[0] - lp[1]) / 2000 + (d0 - d1); if (Math.abs(edge) >= 1.5) { winner = edge > 0 ? 'me' : 'opp'; how = `ahead at turn limit (${edge.toFixed(1)})`; } }
 const oppActs = S.game.responses.filter(e => e.seat === 1 && /^Activate /.test(e.label || '')).map(e => (/^Activate (.+?) \(/.exec(e.label) || [])[1] || e.label.slice(9, 40));
 if (stalled) { winner = null; how = 'stalled'; }
-const out = { winner, turns: S.turn, lp, how, oppActs, stalled, first: FIRST === 0 ? 'me' : 'opp', hand: mine.slice(0, FIRST === 0 ? 5 : 6).map(c => name(c)), log };
+const out = { winner, turns: S.turn, lp, how, oppActs, stalled, first: FIRST === 0 ? 'me' : 'opp', hand: mine.slice(0, FIRST === 0 ? 5 : 6).map(c => name(c)), log, ...(STATES ? { states: STATES } : {}) };
 console.log('GAME ' + JSON.stringify(out));
