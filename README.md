@@ -40,3 +40,5 @@ Not stored before Dec 2: full board states turn by turn (only summaries). From D
 - crt1: creativity check (pure search on bridge hands)
 - fiend3: Fiendsmith in/out, learned judge v2 both seats (1,920)
 - sp1: self-play round 1 games (v2 vs v1)
+- crt2: creativity check with exploration (8 pushed searches per hand)
+- opplib0: opponent turn-1 line library, deals 700-759 (Toon 60, Elfnote 49, Typhoon 60, Angelechy 60)
