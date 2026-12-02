@@ -1,0 +1,35 @@
+# ROLAD lab database
+
+One place for everything the lab has produced (built Dec 2, 2026).
+
+- lines/ — 6185 deep-searched turn-1 lines (library records: deck order, extra deck, game seed, every engine response, board value).
+- results/ — 23 lab runs, 6599 full games (per game: lists, opponent, side, hand, per-turn summary, winner, how).
+- reports/ — readable report per lab run.
+- branches/ — files from 490 older result branches (ceiling searches, ban pivots, labm, games, h2h, ordsearch).
+
+Not stored before Dec 2: full board states turn by turn (only summaries). From Dec 2 games also save states/ for training.
+
+## Runs (games)
+- calib2: 958
+- calib3: 320
+- calib4: 253
+- calib5: 318
+- calib6: 631
+- calib7: 634
+- calib8a: 475
+- calib8b: 478
+- cardprobe: 0
+- de-1: 0
+- de-2: 0
+- de-3: 0
+- de-4: 0
+- de-5: 0
+- de-6: 0
+- de-7: 0
+- de-8: 0
+- eb-1: 0
+- fiend1: 948
+- fiend2: 959
+- g1-2001: 563
+- g1-sw: 62
+- libfiend: 0
