@@ -1,0 +1,241 @@
+calib3 h2h1: 1920 games (4 opponents x 2 sides x 60 deals x 2 replays)
+progress 20/1920
+progress 40/1920
+progress 60/1920
+progress 80/1920
+progress 100/1920
+progress 120/1920
+progress 140/1920
+progress 160/1920
+progress 180/1920
+progress 200/1920
+progress 220/1920
+progress 240/1920
+progress 260/1920
+progress 280/1920
+progress 300/1920
+progress 320/1920
+progress 340/1920
+progress 360/1920
+progress 380/1920
+progress 400/1920
+progress 420/1920
+progress 440/1920
+progress 460/1920
+progress 480/1920
+progress 500/1920
+progress 520/1920
+progress 540/1920
+progress 560/1920
+progress 580/1920
+progress 600/1920
+progress 620/1920
+progress 640/1920
+progress 660/1920
+progress 680/1920
+progress 700/1920
+progress 720/1920
+progress 740/1920
+progress 760/1920
+progress 780/1920
+progress 800/1920
+progress 820/1920
+progress 840/1920
+progress 860/1920
+progress 880/1920
+progress 900/1920
+progress 920/1920
+progress 940/1920
+progress 960/1920
+progress 980/1920
+progress 1000/1920
+progress 1020/1920
+progress 1040/1920
+progress 1060/1920
+progress 1080/1920
+progress 1100/1920
+progress 1120/1920
+progress 1140/1920
+progress 1160/1920
+progress 1180/1920
+progress 1200/1920
+progress 1220/1920
+progress 1240/1920
+progress 1260/1920
+progress 1280/1920
+progress 1300/1920
+progress 1320/1920
+progress 1340/1920
+progress 1360/1920
+progress 1380/1920
+progress 1400/1920
+progress 1420/1920
+progress 1440/1920
+progress 1460/1920
+progress 1480/1920
+progress 1500/1920
+progress 1520/1920
+progress 1540/1920
+progress 1560/1920
+progress 1580/1920
+progress 1600/1920
+progress 1620/1920
+progress 1640/1920
+progress 1660/1920
+progress 1680/1920
+progress 1700/1920
+progress 1720/1920
+progress 1740/1920
+progress 1760/1920
+progress 1780/1920
+progress 1800/1920
+progress 1820/1920
+progress 1840/1920
+progress 1860/1920
+progress 1880/1920
+progress 1900/1920
+progress 1920/1920
+# Step 1 calibration h2h1
+2026-12-02T12:38:51.196Z · deck decks/final-br.ydk · 60 deals per opponent and side, each played twice (only the search seed differs) · 0.5/0.5 min per turn, 2 min on each first turn · up to 10 turns · 1 games gave no result, 9 stalled mid-turn (left out)
+
+## 1. Noise (same deal, only search randomness differs)
+- Result flips on 32% of 950 replayed deals
+- Smallest real edge a paired test can see (2 standard errors): 7% with 240 games per version, 5% with 480, 4% with 960
+
+## 2. How games ended
+- LP: 1889 (99%)
+- judged at turn limit (board score): 17 (1%)
+- undecided at turn limit: 4 (0%)
+- Average game length: 4.1 turns
+
+## 3. Does the board score predict wins?
+Going first — your turn-1 board score vs your win rate (correlation 0.36):
+
+| your T1 score | games | win rate |
+|---|---|---|
+| 0–4 | 231 | 40% |
+| 4–7 | 200 | 54% |
+| 7–10 | 227 | 70% |
+| 10–13 | 282 | 83% |
+| 13–+ | 18 | 89% |
+
+Going second — the opponent's turn-1 board score vs your win rate (correlation -0.06; should be negative):
+
+| their T1 score | games | your win rate |
+|---|---|---|
+| 0–4 | 0 | - |
+| 4–7 | 792 | 47% |
+| 7–10 | 160 | 37% |
+| 10–13 | 0 | - |
+| 13–+ | 0 | - |
+
+## 4. Win rates (are the opponents playing like real decks?)
+| opponent | going first | going second |
+|---|---|---|
+| o_toon | 73% | 47% |
+| o_elfnote | 68% | 51% |
+| o_typhoon | 56% | 46% |
+| o_angelechy | 58% | 36% |
+
+## By hold threshold (opponent saves answers for your cards worth >= this)
+| arm | opponent | side | games | your win rate | their activations per game | archetype activations per game |
+|---|---|---|---|---|---|---|
+| learned | o_toon | second | 120 | 53% | 16.9 | 13.7 |
+| learned | o_toon | first | 120 | 83% | 16.3 | 12.9 |
+| learned | o_elfnote | second | 119 | 48% | 13.5 | 10.4 |
+| learned | o_elfnote | first | 119 | 61% | 15.4 | 12.2 |
+| learned | o_typhoon | second | 118 | 45% | 12.4 | 10.8 |
+| learned | o_typhoon | first | 119 | 62% | 16.3 | 14.3 |
+| learned | o_angelechy | second | 119 | 39% | 11.3 | 8.7 |
+| learned | o_angelechy | first | 120 | 60% | 11.1 | 8.9 |
+| base | o_toon | second | 119 | 42% | 16.1 | 13.2 |
+| base | o_toon | first | 120 | 63% | 15.3 | 12.2 |
+| base | o_elfnote | second | 120 | 53% | 11.9 | 8.7 |
+| base | o_elfnote | first | 120 | 76% | 11.3 | 7.9 |
+| base | o_typhoon | second | 118 | 47% | 10.3 | 8.6 |
+| base | o_typhoon | first | 120 | 50% | 15.4 | 13.6 |
+| base | o_angelechy | second | 119 | 33% | 9.9 | 7.7 |
+| base | o_angelechy | first | 120 | 56% | 7.8 | 5.7 |
+| **all** | **64%** | **45%** |
+
+Opponent's own turn-1 board when they go first: average 5.9 (for reference, your average going first: 7.1)
+
+## Games with no result (first 3 error tails)
+- empty output
+
+## Sample games to check by eye
+
+**o_toon, you first, hand Ars Magna - "Citrinitas", Vidolium the Unstable Power Patron of Unity, Fiendsmith's Tract, Mind Shuffle, Fabled Lurrie** → LOSS (LP, turn 6, LP -1300 / 8000)
+- T1 guide line: 38/69 steps as written, then the search
+- T1 you: board 9.0 vs 0.0 (theirs was 0.0), attacks 0, LP you 8000 / opp 8000
+- T2 opp: board 7.0 vs 0.1 (theirs was 9.0), attacks 2, LP you 8000 / opp 8000
+- T3 you: board 0.3 vs 7.0 (theirs was 7.0), attacks 0, LP you 8000 / opp 8000
+- T4 opp: board 7.5 vs 0.3 (theirs was 0.3), attacks 3, LP you 1100 / opp 8000
+- T5 you: board 0.8 vs 7.5 (theirs was 7.5), attacks 0, LP you 1100 / opp 8000
+- T6 opp: board 8.5 vs 0.8 (theirs was 0.8), attacks 1, LP you -1300 / opp 8000
+
+**o_toon, you second, hand Theorealize Medius, Ash Blossom & Joyous Spring, Magician of Dark Chaos - Black Chaos, Fiendsmith's Tract, Skull Archfiend of Chaos, Artmage Impasto -Recapture-** → LOSS (LP, turn 3, LP -300 / 8000)
+- T1 opp: board 5.3 vs 0.6 (theirs was 0.6), attacks 0, LP you 8000 / opp 8000
+- T2 you: board 0.6 vs 5.3 (theirs was 5.3), attacks 0, LP you 8000 / opp 8000
+- T3 opp: board 6.5 vs 0.6 (theirs was 0.6), attacks 4, LP you -300 / opp 8000
+
+**o_elfnote, you first, hand Ars Magna - "Citrinitas", Vidolium the Unstable Power Patron of Unity, Fiendsmith's Tract, Mind Shuffle, Fabled Lurrie** → LOSS (LP, turn 2, LP -4600 / 8000)
+- T1 guide line: 27/69 steps as written, then the search
+- T1 you: board 2.3 vs 0.0 (theirs was 0.0), attacks 0, LP you 8000 / opp 8000
+- T2 opp: board 8.0 vs 0.3 (theirs was 2.3), attacks 2, LP you -4600 / opp 8000
+
+**o_elfnote, you second, hand Theorealize Medius, Ash Blossom & Joyous Spring, Magician of Dark Chaos - Black Chaos, Fiendsmith's Tract, Skull Archfiend of Chaos, Artmage Impasto -Recapture-** → LOSS (LP, turn 3, LP -1500 / 8000)
+- T1 opp: board 6.5 vs 0.6 (theirs was 0.6), attacks 0, LP you 8000 / opp 8000
+- T2 you: board 0.6 vs 6.5 (theirs was 6.5), attacks 0, LP you 8000 / opp 8000
+- T3 opp: board 7.5 vs 0.6 (theirs was 0.6), attacks 4, LP you -1500 / opp 8000
+
+**o_typhoon, you first, hand Ars Magna - "Citrinitas", Vidolium the Unstable Power Patron of Unity, Fiendsmith's Tract, Mind Shuffle, Fabled Lurrie** → WIN (LP, turn 3, LP 8000 / -600)
+- T1 guide line: 38/69 steps as written, then the search
+- T1 you: board 7.2 vs 0.0 (theirs was 0.0), attacks 0, LP you 8000 / opp 8000
+- T2 opp: board 5.5 vs 0.9 (theirs was 7.2), attacks 0, LP you 8000 / opp 8000
+- T3 you: board 6.3 vs 0.0 (theirs was 5.5), attacks 4, LP you 8000 / opp -600
+
+**o_typhoon, you second, hand Theorealize Medius, Ash Blossom & Joyous Spring, Magician of Dark Chaos - Black Chaos, Fiendsmith's Tract, Skull Archfiend of Chaos, Artmage Impasto -Recapture-** → LOSS (LP, turn 3, LP -800 / 8000)
+- T1 opp: board 5.3 vs 0.6 (theirs was 0.6), attacks 0, LP you 8000 / opp 8000
+- T2 you: board 0.6 vs 5.3 (theirs was 5.3), attacks 0, LP you 8000 / opp 8000
+- T3 opp: board 10.5 vs 0.6 (theirs was 0.6), attacks 3, LP you -800 / opp 8000
+
+**o_angelechy, you first, hand Ars Magna - "Citrinitas", Vidolium the Unstable Power Patron of Unity, Fiendsmith's Tract, Mind Shuffle, Fabled Lurrie** → LOSS (LP, turn 8, LP -100 / 7400)
+- T1 guide line: 16/69 steps as written, then the search
+- T1 you: board 0.1 vs 0.0 (theirs was 0.0), attacks 0, LP you 8000 / opp 8000
+- T2 opp: board 6.5 vs 0.1 (theirs was 0.1), attacks 2, LP you 6200 / opp 8000
+- T3 you: board 0.1 vs 6.5 (theirs was 6.5), attacks 1, LP you 5200 / opp 7700
+- T4 opp: board 8.2 vs 0.1 (theirs was 0.1), attacks 1, LP you 4500 / opp 7700
+- T5 you: board 0.3 vs 8.2 (theirs was 8.2), attacks 1, LP you 4500 / opp 7400
+- T6 opp: board 7.2 vs 0.3 (theirs was 0.3), attacks 1, LP you 3100 / opp 7400
+- T7 you: board 0.4 vs 7.2 (theirs was 7.2), attacks 0, LP you 3100 / opp 7400
+- T8 opp: board 7.2 vs 0.4 (theirs was 0.4), attacks 1, LP you -100 / opp 7400
+
+**o_angelechy, you second, hand Theorealize Medius, Ash Blossom & Joyous Spring, Magician of Dark Chaos - Black Chaos, Fiendsmith's Tract, Skull Archfiend of Chaos, Artmage Impasto -Recapture-** → LOSS (LP, turn 3, LP -1400 / 8000)
+- T1 opp: board 7.9 vs 0.6 (theirs was 0.6), attacks 0, LP you 8000 / opp 8000
+- T2 you: board 0.3 vs 6.4 (theirs was 7.9), attacks 0, LP you 8000 / opp 8000
+- T3 opp: board 9.9 vs 0.3 (theirs was 0.3), attacks 3, LP you -1400 / opp 8000
+
+## Paired comparison: learned minus base
+- 950 paired games · difference 4.0 pts · standard error 1.9 · REAL difference (over 2 SE)
+- o_toon: 15.3 pts over 239
+- o_elfnote: -9.9 pts over 238
+- o_typhoon: 4.7 pts over 235
+- o_angelechy: 5.9 pts over 238
+
+## By opponent board variant
+| opponent | board | games | your win rate |
+|---|---|---|---|
+| o_toon | 1 | 160 | 50% |
+| o_toon | 2 | 159 | 59% |
+| o_toon | 3 | 160 | 71% |
+| o_elfnote | 1 | 160 | 62% |
+| o_elfnote | 2 | 159 | 71% |
+| o_elfnote | 3 | 159 | 46% |
+| o_typhoon | 1 | 159 | 39% |
+| o_typhoon | 2 | 159 | 53% |
+| o_typhoon | 3 | 157 | 61% |
+| o_angelechy | 1 | 160 | 41% |
+| o_angelechy | 2 | 158 | 55% |
+| o_angelechy | 3 | 160 | 46% |
+
