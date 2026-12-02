@@ -1,1 +1,1 @@
-{"id":"crt2","script":"crt.mjs","args":{"id":"crt2","deck":"decks/final-br.ydk","seeds":[1,2,3,4],"minutes":[5],"explore":8,"exploreMin":3}}
+{"id":"opplib0","script":"mklib.mjs","args":{"id":"opplib0","decks":["decks/o_toon.ydk","decks/o_elfnote.ydk","decks/o_typhoon.ydk","decks/o_angelechy.ydk"],"s0":700,"n":60,"minutes":3,"rulesFor":{"decks/o_toon.ydk":"data/deckrules/o_toon.json","decks/o_elfnote.ydk":"data/deckrules/o_elfnote.json","decks/o_typhoon.ydk":"data/deckrules/o_typhoon.json","decks/o_angelechy.ydk":"data/deckrules/o_angelechy.json"}}}
