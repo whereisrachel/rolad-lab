@@ -1,1 +1,24 @@
-{"round": 0, "deck": "decks/final-br.ydk", "opps": ["o_toon", "o_elfnote", "o_typhoon", "o_angelechy"], "best": "value-v1.json", "candidate": "value-v2.json", "nextS0": 1000, "paused": false, "history": []}
+{
+ "round": 1,
+ "deck": "decks/final-br.ydk",
+ "opps": [
+  "o_toon",
+  "o_elfnote",
+  "o_typhoon",
+  "o_angelechy"
+ ],
+ "best": "value-v2.json",
+ "candidate": "value-r1.json",
+ "nextS0": 1040,
+ "paused": false,
+ "history": [
+  {
+   "round": 1,
+   "candidate": "value-v2.json",
+   "diff": 5.5,
+   "se": 2.1,
+   "promoted": true,
+   "at": "2026-12-02T22:19:26.621Z"
+  }
+ ]
+}

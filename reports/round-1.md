@@ -1,0 +1,12 @@
+# Self-play round 1 — 2026-12-02T17:57:03.497Z
+- deals 1000–1039; candidate value-v2.json vs best value-v1.json
+- going-first lines: 40, average board 12.13
+- games 1266; candidate − best: 5.5 pts, standard error 2.1 (626 pairs)
+  - going first: candidate 68.4% vs best 64.5% (paired 4.3, SE 2.8)
+  - going second: candidate 59.4% vs best 53.5% (paired 6.8, SE 3.2)
+  - o_toon: 9.0 pts (SE 4.5)
+  - o_elfnote: 8.7 pts (SE 4.4)
+  - o_typhoon: -4.5 pts (SE 3.8)
+  - o_angelechy: 8.9 pts (SE 4.2)
+- PROMOTED: value-v2.json is the new best model
+- retrained on 5 game files: held-out end-of-turn AUC: hand-written 0.926 | learned 0.963 (8254 games) · wrote /home/runner/work/rolad-lab/rolad-lab/sp/models/value-r1.json 417 features

@@ -1,5 +1,7 @@
 # Self-play loop
 
-Best model: **value-v1.json** · next candidate: value-v2.json · rounds: 0
+Best model: **value-v2.json** · next candidate: value-r1.json · rounds: 1 · paused: false
 
-Each round (about every 4 hours, GitHub workflow selfplay.yml): fresh deals -> candidate vs best -> promote if > 2 SE -> retrain. Set "paused": true in state.json to stop.
+| round | candidate | cand − best (pts) | SE | promoted | finished |
+|---|---|---|---|---|---|
+| 1 | value-v2.json | 5.5 | 2.1 | yes | 2026-12-02T22:19 |
