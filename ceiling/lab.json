@@ -1,1 +1,1 @@
-{"id":"lib820","script":"mklib.mjs","args":{"id":"lib820","decks":["decks/final-br.ydk"],"s0":820,"n":180,"minutes":5}}
+{"id":"hint1","script":"mklib.mjs","args":{"id":"hint1","decks":["decks/final-br.ydk"],"s0":820,"n":60,"minutes":5,"hintsFile":"data/hints-library.json"}}
