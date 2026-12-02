@@ -5,7 +5,7 @@ trains logistic regression and gradient boosting, and compares with the hand-wri
 (the 'board X vs Y' numbers logged at the end of each turn, plus LP difference / 2000 — the lab's own tie-break)."""
 import json, sys, re, random, math
 import numpy as np
-sys_path_added = __import__('sys').path.insert(0, '/tmp/vm')
+sys_path_added = None  # cardvec.py sits next to this file (script dir is on sys.path); retrain.py adds it too
 from cardvec import build as _cvbuild
 CV = _cvbuild(48); Z0 = np.zeros(48)
 def zv(codes):
