@@ -44,4 +44,4 @@ jobs:
         run: |
           git config user.name rolad-lab && git config user.email noreply@github.com
           git add -A && git commit -qm "self-play round $(python3 -c "import json;print(json.load(open('state.json'))['round'])")" || echo "nothing to save"
-          git push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/selfplay
+          for i in 1 2 3; do git pull -q --rebase "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" selfplay || true; git push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/selfplay && break; sleep 5; done
