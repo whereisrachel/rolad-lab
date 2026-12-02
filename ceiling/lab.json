@@ -1,1 +1,1 @@
-{"id":"crt1","script":"crt.mjs","args":{"id":"crt1","deck":"decks/final-br.ydk","seeds":[1,2,3,4],"minutes":[5,15]}}
+{"id":"fiend3","script":"calib3.mjs","args":{"id":"fiend3","deckArms":["decks/final-br.ydk","decks/br-nofiend.ydk"],"libDealsArms":"data/libdeals-fiend.json","learnedBoth":true,"valueModel":"data/value-v2.json","thr":2.6,"boardVars":3,"opps":["o_toon","o_elfnote","o_typhoon","o_angelechy"],"sides":["second","first"],"n":60,"min":0.5,"omin":0.5,"t1":2,"turns":10,"fair":true}}
