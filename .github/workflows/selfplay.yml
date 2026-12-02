@@ -1,0 +1,47 @@
+name: selfplay
+# Automatic self-improvement loop for the ROLAD lab (Dec 2, 2026). One round per run: fresh deals -> candidate vs best model
+# (opponent on the best model) -> promote if the candidate wins by > 2 standard errors -> retrain the next candidate on every
+# game so far. State, models, games and reports live on branch `selfplay` (README.md there has the round table).
+# Stop it: set "paused": true in state.json on branch selfplay (or disable this workflow). The hub address is the HUB_URL secret.
+on:
+  schedule:
+    - cron: '41 */4 * * *'
+  workflow_dispatch:
+concurrency: { group: selfplay, cancel-in-progress: false }
+permissions:
+  contents: write
+jobs:
+  round:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: vm, path: lab }
+      - uses: actions/checkout@v4
+        with: { ref: selfplay, path: sp }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: round
+        timeout-minutes: 340
+        working-directory: lab
+        env:
+          HUB_URL: ${{ secrets.HUB_URL }}
+          LIVE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LIVE_REPO: ${{ github.repository }}
+        run: |
+          pip install -q scikit-learn numpy scipy
+          npm ci --no-audit --no-fund
+          python3 -c "import json,os;json.dump({'url':os.environ['HUB_URL']},open('data/hub.json','w'))"
+          node --no-warnings selfplay.mjs '{"sp":"../sp","n":40}' 2>&1 | grep -v -i "http" | tee /tmp/sp.out
+          rm -f data/hub.json
+      - name: save state
+        if: always()
+        working-directory: sp
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name rolad-lab && git config user.email noreply@github.com
+          git add -A && git commit -qm "self-play round $(python3 -c "import json;print(json.load(open('state.json'))['round'])")" || echo "nothing to save"
+          git push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/selfplay
