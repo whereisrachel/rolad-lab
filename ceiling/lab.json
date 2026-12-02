@@ -1,1 +1,1 @@
-{"id":"hint1","script":"mklib.mjs","args":{"id":"hint1","decks":["decks/final-br.ydk"],"s0":820,"n":60,"minutes":5,"hintsFile":"data/hints-library.json"}}
+{"id":"crt1","script":"crt.mjs","args":{"id":"crt1","deck":"decks/final-br.ydk","seeds":[1,2,3,4],"minutes":[5,15]}}
