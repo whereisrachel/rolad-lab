@@ -5,7 +5,7 @@
 // node fullgame.mjs '<json>'  json: { deck, opp: 'decks/o_ss_panama.ydk', seed, oppSeed, first: 'opp' | 'me', minutes: 1, oppMinutes: 1, maxTurns: 10 }
 // Result line: GAME { winner: 'me' | 'opp' | null, turns, lp: [mine, theirs], how, hand, log }
 import fs from 'fs';
-import { parseYdk, findCard, name, cardDB } from './src/cards.mjs'; import * as E from './src/engine.mjs'; import { autoAdvance } from './src/auto.mjs';
+import { parseYdk, findCard, name, cardDB } from './src/cards.mjs'; import { loadValue, features, predictRaw } from './src/value.mjs'; import * as E from './src/engine.mjs'; import { autoAdvance } from './src/auto.mjs';
 import { searchT1 } from './src/searchplayer.mjs'; import { disruption, setHT } from './src/disrupt.mjs'; import { measured } from './src/measured.mjs';
 // Nov 30: t.measured -> board value = max(old ROLAD rules, engine-measured card values) for BOTH players, so opponents know their own good boards
 // Dec 1: seats with deck rules (data/deckrules) are valued by their rules' threat + measured staples (cards not in the rules), others as before
@@ -106,7 +106,10 @@ for (let guard = 0; guard < 60 && !over(S) && S.turn <= MAXT; guard++) {
   if (STATES) STATES.push(snap(S, 'start'));
   const pre = S.game.responses.map(e => ({ ...e })); const g0 = clone(S.game); g0.responses = pre; g0.goldfish = [B]; g0.script = { [B]: ['any'] }; g0.gfTurn = T;
   const bBefore = dsc(S, B), lpB0 = lpOf(S, B);
-  const evalFn = t.oldEval ? (S2) => { const th = dsc(S2, B), mi = dsc(S2, A); const lpB = lpOf(S2, B); return 0.8 * mi - 1.2 * th + (th < 1 ? Math.min(atkOf(S2, A), Math.max(0, lpB)) / 1500 : 0) + (lpB <= 0 ? 20 : 0); }
+  const LEARN = (t.learned || []).includes(A); if (LEARN) loadValue(t.valueModel || 'data/value-v0.json');
+  const evalLearned = (S2) => { const th = dsc(S2, B), mi = dsc(S2, A); const lpA = lpOf(S2, A), lpB = lpOf(S2, B); if (lpB <= 0) return 50;
+    const st = snap(S2, 'end'); if (st.err) return 0.8 * mi - 1.2 * th; return predictRaw(features(st, A, A, true, (mi - th) + (lpA - lpB) / 2000)); };
+  const evalFn = LEARN ? evalLearned : t.oldEval ? (S2) => { const th = dsc(S2, B), mi = dsc(S2, A); const lpB = lpOf(S2, B); return 0.8 * mi - 1.2 * th + (th < 1 ? Math.min(atkOf(S2, A), Math.max(0, lpB)) / 1500 : 0) + (lpB <= 0 ? 20 : 0); }
     : (S2) => { const th = dsc(S2, B), mi = dsc(S2, A); const lpB = lpOf(S2, B); let dm = 0;
       if (T > 1 && th < 1) { const pot = noAtkThisTurn(S2, pre.length) ? 0 : atkPot(S2, A); dm = Math.min(pot, Math.max(0, lpB)) / 1500 + (pot >= lpB && lpB > 0 ? 8 : 0); }
       return 0.8 * mi - 1.2 * th + dm + (lpB <= 0 ? 20 : 0); };

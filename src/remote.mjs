@@ -4,7 +4,7 @@ import fs from 'fs'; import crypto from 'crypto'; import path from 'path';
 const CFG = 'data/hub.json';
 export const hub = (() => { try { return fs.existsSync(CFG) ? JSON.parse(fs.readFileSync(CFG, 'utf8')) : null; } catch { return null; } })();
 // code version: the files that decide a game's result (line endings ignored, so Windows and Linux copies match)
-export const CODE = ['deepw.mjs', 'oppturn.mjs', 'robust.mjs', 'src/disrupt.mjs', 'src/searchplayer.mjs', 'src/bots.mjs', 'src/auto.mjs', 'src/engine.mjs', 'src/replay.mjs', 'src/cards.mjs', 'src/guideboard.mjs'];
+export const CODE = ['deepw.mjs', 'oppturn.mjs', 'robust.mjs', 'src/disrupt.mjs', 'src/searchplayer.mjs', 'src/bots.mjs', 'src/auto.mjs', 'src/engine.mjs', 'src/replay.mjs', 'src/cards.mjs', 'src/guideboard.mjs', 'src/value.mjs', 'fullgame.mjs'];
 export const codeVer = () => crypto.createHash('sha1').update(CODE.map(f => fs.existsSync(f) ? fs.readFileSync(f, 'utf8').replace(/\r/g, '') : '-').join('\n')).digest('hex').slice(0, 12);
 const VER = codeVer();
 const get = async (p, opt = {}) => { const r = await fetch(hub.url + p, { ...opt, signal: AbortSignal.timeout(60000) }); if (!r.ok) throw new Error('hub HTTP ' + r.status); return r.json(); };

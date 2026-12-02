@@ -5,6 +5,13 @@ trains logistic regression and gradient boosting, and compares with the hand-wri
 (the 'board X vs Y' numbers logged at the end of each turn, plus LP difference / 2000 — the lab's own tie-break)."""
 import json, sys, re, random, math
 import numpy as np
+sys_path_added = __import__('sys').path.insert(0, '/tmp/vm')
+from cardvec import build as _cvbuild
+CV = _cvbuild(48); Z0 = np.zeros(48)
+def zv(codes):
+    v = np.zeros(48)
+    for c in codes: v += CV.get(c, Z0)
+    return list(v)
 from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.metrics import roc_auc_score, accuracy_score, log_loss
@@ -27,7 +34,7 @@ def side_dense(s):
     up_st = sum(1 for x in sz if x[2] & 0x5); down_st = len(sz) - up_st
     return [len(s.get('hand', [])), s.get('deck', 0) / 40, len(m), up_st, down_st, len(s.get('gy', [])) / 10,
             len(s.get('ban', [])) / 10, sum(atk) / 10000, (max(atk) if atk else 0) / 5000,
-            sum(1 for x in m if x[2] & 0x3) / 5]
+            sum(1 for x in m if x[2] & 0x3) / 5] + zv([x[0] for x in m]) + zv([x[0] for x in sz]) + zv(s.get('hand', [])) + zv(s.get('gy', []))
 
 def row(st, me, turn_player):
     a, b = st['p'][me], st['p'][1 - me]
@@ -95,5 +102,16 @@ yy = y[endm]
 print(f'  {"hand-written board score":34s} AUC {roc_auc_score(yy, bvals[endm]):.3f}  accuracy {accuracy_score(yy, bvals[endm] > 0):.3f}')
 rep('logistic (counts + cards)', p_lr[sel], endm)
 rep('boosting (counts only)', p_gb[sel], endm)
-for T in (1, 2, 3, 4):
-    mk = endm & np.array([rows and True for _ in range(n)])
+turns=np.array([0]*n); k=0
+for gi,g in enumerate(games):
+    for st in g['states']:
+        if 'p' not in st: continue
+        for me in (0,1): turns[k]=st['turn']; k+=1
+bf=np.array([[b if b is not None else 0, 1.0 if b is None else 0.0] for b in base]); D2=np.hstack([D,bf])
+gb2 = HistGradientBoostingClassifier(max_iter=400, learning_rate=0.05, max_leaf_nodes=31).fit(D2[tr], y[tr]); p_gb2 = gb2.predict_proba(D2[te])[:, 1]
+for T in (2,3,4):
+    mk = endm & (turns==T); sl=[pos[j] for j in np.where(mk)[0]]
+    yy=y[mk]
+    print(f'T{T} end ({mk.sum()}): hand-written {roc_auc_score(yy,bvals[mk]):.3f} | logistic {roc_auc_score(yy,p_lr[sl]):.3f} | boosting {roc_auc_score(yy,p_gb[sl]):.3f} | boosting+hand {roc_auc_score(yy,p_gb2[sl]):.3f}')
+mk=endm; sl=[pos[j] for j in np.where(mk)[0]]
+print('all end: boosting+hand', round(roc_auc_score(y[mk],p_gb2[sl]),3), 'features', D2.shape[1])
