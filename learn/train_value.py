@@ -36,11 +36,12 @@ def side_dense(s):
             len(s.get('ban', [])) / 10, sum(atk) / 10000, (max(atk) if atk else 0) / 5000,
             sum(1 for x in m if x[2] & 0x3) / 5] + zv([x[0] for x in m]) + zv([x[0] for x in sz]) + zv(s.get('hand', [])) + zv(s.get('gy', []))
 
-def row(st, me, turn_player):
+OPPS=['o_toon','o_elfnote','o_typhoon','o_angelechy']
+def row(st, me, turn_player, opp=None):
     a, b = st['p'][me], st['p'][1 - me]
     lp = st['lp']
     dense = [lp[me] / 8000, lp[1 - me] / 8000, (lp[me] - lp[1 - me]) / 8000, st['turn'] / 10,
-             1.0 if turn_player == me else 0.0, 1.0 if st['tag'] == 'end' else 0.0] + side_dense(a) + side_dense(b)
+             1.0 if turn_player == me else 0.0, 1.0 if st['tag'] == 'end' else 0.0] + side_dense(a) + side_dense(b) + [1.0 if opp == o else 0.0 for o in OPPS] + [1.0 if me == 0 else 0.0]
     sparse = []
     for c in a.get('hand', []): sparse.append(hcode('mh', c))
     for x in a.get('m', []): sparse.append(hcode('mm', x[0]))
@@ -68,7 +69,7 @@ for gi, g in enumerate(games):
         if 'p' not in st: continue
         T = st['turn']; tp = 0 if ((T % 2 == 1) == first_me) else 1
         for me in (0, 1):
-            d, s = row(st, me, tp)
+            d, s = row(st, me, tp, g.get('opp'))
             rows.append((d, s)); labels.append(g['p'] if me == 0 else 1 - g['p']); groups.append(gi)
             b = baseline_from_log(g, T) if st['tag'] == 'end' else None
             base.append(None if b is None else (b if me == 0 else -b)); is_end.append(st['tag'] == 'end')

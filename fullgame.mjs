@@ -108,7 +108,7 @@ for (let guard = 0; guard < 60 && !over(S) && S.turn <= MAXT; guard++) {
   const bBefore = dsc(S, B), lpB0 = lpOf(S, B);
   const LEARN = (t.learned || []).includes(A); if (LEARN) loadValue(t.valueModel || 'data/value-v0.json');
   const evalLearned = (S2) => { const th = dsc(S2, B), mi = dsc(S2, A); const lpA = lpOf(S2, A), lpB = lpOf(S2, B); if (lpB <= 0) return 50;
-    const st = snap(S2, 'end'); if (st.err) return 0.8 * mi - 1.2 * th; return predictRaw(features(st, A, A, true, (mi - th) + (lpA - lpB) / 2000)); };
+    const st = snap(S2, 'end'); if (st.err) return 0.8 * mi - 1.2 * th; return predictRaw(features(st, A, A, true, (mi - th) + (lpA - lpB) / 2000, oppKey)); };
   const evalFn = LEARN ? evalLearned : t.oldEval ? (S2) => { const th = dsc(S2, B), mi = dsc(S2, A); const lpB = lpOf(S2, B); return 0.8 * mi - 1.2 * th + (th < 1 ? Math.min(atkOf(S2, A), Math.max(0, lpB)) / 1500 : 0) + (lpB <= 0 ? 20 : 0); }
     : (S2) => { const th = dsc(S2, B), mi = dsc(S2, A); const lpB = lpOf(S2, B); let dm = 0;
       if (T > 1 && th < 1) { const pot = noAtkThisTurn(S2, pre.length) ? 0 : atkPot(S2, A); dm = Math.min(pot, Math.max(0, lpB)) / 1500 + (pot >= lpB && lpB > 0 ? 8 : 0); }

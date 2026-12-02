@@ -16,10 +16,10 @@ function sideDense(s) {
 }
 // st = snapshot (fullgame snap()), me = seat (0/1), turnPlayer = seat whose turn it is, tagEnd = end-of-turn flag,
 // hand = hand-written score from me's view ((my board − their board) + (my LP − their LP) / 2000), or null.
-export function features(st, me, turnPlayer, tagEnd, hand) {
+export function features(st, me, turnPlayer, tagEnd, hand, oppKey) {
   const a = st.p[me], b = st.p[1 - me], lp = st.lp;
   return [lp[me] / 8000, lp[1 - me] / 8000, (lp[me] - lp[1 - me]) / 8000, st.turn / 10, turnPlayer === me ? 1 : 0, tagEnd ? 1 : 0,
-    ...sideDense(a), ...sideDense(b), hand == null ? 0 : hand, hand == null ? 1 : 0];
+    ...sideDense(a), ...sideDense(b), ...(M.opps ? [...M.opps.map(o => o === oppKey ? 1 : 0), me === 0 ? 1 : 0] : []), hand == null ? 0 : hand, hand == null ? 1 : 0];
 }
 export function predictRaw(x) { let s = M.base;
   for (const t of M.trees) { let k = 0; for (;;) { const n = t[k]; if (n[4]) { s += n[5]; break; } const v = x[n[0]]; k = (v == null || Number.isNaN(v)) ? (n[6] ? n[2] : n[3]) : (v <= n[1] ? n[2] : n[3]); } }
