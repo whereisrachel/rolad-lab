@@ -7,8 +7,16 @@ const t = JSON.parse(process.argv[2]); const deck = parseYdk(fs.readFileSync(t.d
 // the learned survival term joins the search score once the learned model predicts survival better than the hand-set scoring (data/learned-<list>.json)
 { const lf = `data/learned-${(t.deck || '').replace(/^.*[\\/]/, '').replace(/\.ydk$/, '')}.json`; if (process.env.LEARNED !== '0' && fs.existsSync(lf)) { try { const m = JSON.parse(fs.readFileSync(lf, 'utf8')); if (m.n >= 800 && m.cvCorr >= (m.oldCorr ?? 0) + 0.05) { m.mix = +(process.env.LEARNED_MIX || 1); setLearned(m); } } catch {} } }
 // t.mustUse: regex of an action the line should include (exploring an effect no tested line has used yet): such lines get +3 during the search only
+if (t.nrpa) process.env.NRPA = String(t.nrpa); if (t.nrpaN) process.env.NRPA_N = String(t.nrpaN); // Dec 2: search depth settings per task
 const MU = t.mustUse ? new RegExp(t.mustUse) : null; const usedMU = (S) => MU && (S.game.responses || []).some(r => r.seat === 0 && MU.test(r.label || ''));
-const EVALF = (S, s) => disruption(S, s) + learnedTerm(S, s) + (MU && usedMU(S) ? 3 : 0);
+// Dec 2: t.rules = deck-rules file (data/deckrules/<deck>.json) -> judge boards of non-ROLAD decks by their own interruptions
+// (threat of each card on the field + engine-measured value), as fullgame does for the opponent. Used to build opponent line libraries.
+let RULES = null; try { if (t.rules) RULES = JSON.parse(fs.readFileSync(t.rules, 'utf8')); } catch {}
+const { measured } = RULES ? await import('./src/measured.mjs') : {}; const EN = RULES ? await import('./src/engine.mjs') : null;
+const threat = (S, s) => { let v = 0; const seen = new Set(); const me = EN.teamOf(S.game, s);
+  for (const loc of [EN.L.MZONE, EN.L.SZONE]) for (const c of S.lb.duelQueryLocation(S.h, { flags: 0x1, controller: me, location: loc }).filter(c => c && c.code)) { const n = name(c.code); if (seen.has(n)) continue; seen.add(n); if (RULES.cards[n]) v += RULES.cards[n].threat || 0; }
+  return v; };
+const EVALF = RULES ? (S, s) => threat(S, s) + measured(S, s) + (MU && usedMU(S) ? 3 : 0) : (S, s) => disruption(S, s) + learnedTerm(S, s) + (MU && usedMU(S) ? 3 : 0);
 const OPP = parseYdk(fs.readFileSync(path.join(ROOT, 'decks', 'oppHT.ydk'), 'utf8')); const GS = 13039848;
 const pool = deck.main.slice(); const h = t.hand.map(n => { const c = findCard(n); const code = Array.isArray(c) ? c[0] : c; let i = pool.findIndex(k => name(k) === name(code)); if (i < 0) { pool.push(code); i = pool.length - 1; } return pool.splice(i, 1)[0]; });
 // opponent: goldfish, or holding hand traps it fires at the first legal moment (t.scn: none | ash | imperm | droll | any combination joined by +)
@@ -33,7 +41,7 @@ const HP = t.hintsFile || ('data/hints-' + path.basename(t.deck).replace(/\.ydk$
 if (process.env.NRPA !== '0') { process.env.NRPA_N ||= '30'; // learned hints: moves that appeared in the best lines of earlier games of this list (data/hints-<deck>.json), a soft head start
 let hints = null; try { if (t.hints !== false) hints = loadHints(HP); } catch {}
 // hand-designed lines (lines/designed/*.json, verified in the engine) steer the search: their moves get the top hint weight
-try { if (t.hints !== false && process.env.DESIGNED !== '0' && fs.existsSync('lines/designed')) { hints = hints || {}; for (const f of fs.readdirSync('lines/designed')) { if (!f.endsWith('.json')) continue; const L = JSON.parse(fs.readFileSync('lines/designed/' + f, 'utf8')); for (const k of L.keys || []) hints[k] = Math.max(hints[k] || 0, 2); }
+try { if (t.hints !== false && t.designed !== false && process.env.DESIGNED !== '0' && fs.existsSync('lines/designed')) { hints = hints || {}; for (const f of fs.readdirSync('lines/designed')) { if (!f.endsWith('.json')) continue; const L = JSON.parse(fs.readFileSync('lines/designed/' + f, 'utf8')); for (const k of L.keys || []) hints[k] = Math.max(hints[k] || 0, 2); }
   if (fs.existsSync('lines/evolved')) for (const f of fs.readdirSync('lines/evolved')) { if (!f.endsWith('.json')) continue; try { const L = JSON.parse(fs.readFileSync('lines/evolved/' + f, 'utf8')); if ((L.fit ?? -9) > 0) for (const k of L.keys || []) hints[k] = Math.max(hints[k] || 0, 1.5); } catch {} } } } catch {}
 let cardV = null, cardRaw = null; try { if (t.cardv !== false) { const cp = t.cardvFile || ('data/cardv-' + path.basename(t.deck).replace(/\.ydk$/, '') + '.json'); if (fs.existsSync(cp)) { const cv = JSON.parse(fs.readFileSync(cp, 'utf8')); cardV = cv.bonus; cardRaw = {}; for (const [n, x] of Object.entries(cv.v || {})) if (x - cv.base > 0) cardRaw[n] = x - cv.base; } } } catch {}
 // search guidance only (the reported score is always the real board): a turn that has put a strong card into the hand (one that wasn't in the
@@ -118,6 +126,7 @@ if (Array.isArray(t.alsoTry) && t.alsoTry.length) { try { const { replay } = awa
 const used = (best.line || []).join(' | ');
 if (process.env.PROF2) { const { T2 } = await import('./src/searchplayer.mjs'); console.error('T2 ' + JSON.stringify(T2)); }
 // continuous learning: every finished game adds its best line to the list's learning log (unless this game is a test that must stay independent)
-if (t.rawOut) { try { fs.writeFileSync(t.rawOut, JSON.stringify({ hand: t.hand, v: best.score || 0, raw: best.raw || [], keys: best.keys || [], order: [...h, ...pool], extra: deck.extra, seed: t.seed ?? 7, after: AFTER, used: t.hand.map(n => (best.line || []).join(' | ').includes(n)) })); } catch (e) { console.error('rawOut ' + e.message); } }
+const MUSED = MU ? (best.raw || []).some(r => r.seat === 0 && MU.test(r.label || '')) : false;
+if (t.rawOut) { try { fs.writeFileSync(t.rawOut, JSON.stringify({ hand: t.hand, v: (best.score || 0) - (MUSED ? 3 : 0), usedMust: MUSED, raw: best.raw || [], keys: best.keys || [], order: [...h, ...pool], extra: deck.extra, seed: t.seed ?? 7, after: AFTER, used: t.hand.map(n => (best.line || []).join(' | ').includes(n)) })); } catch (e) { console.error('rawOut ' + e.message); } }
 if (t.learn !== false) logGame(t.learnLog || HP, { v: best.score || 0, keys: best.keys || [] });
 console.log('RESULT ' + JSON.stringify({ ...(t.wantRaw ? { raw: (best.raw || []).filter(e => e.seat === 0 && !e.auto && e.label), fromParent: !!best.fromParent } : {}), dropped: best.dropped || [], v: best.score || 0, extra: best.extra || null, keys: best.keys || [], board: (String(best.board || '').split('YOU:')[1] || ''), line: (best.line || []).filter(l => /Summon|Activate|Selected/.test(l)).slice(0, 60), used: t.hand.map(n => used.includes(n)), left, po: searchT1.TOTPO || 0, ppm1: globalThis.RATE1 ?? null, smart: globalThis.SMART ?? null, offered: [...(searchT1.OFFERED || [])].slice(0, 500), usedMust: MU ? (best.line || []).some(l => MU.test(l)) : null }, (_, v) => typeof v === 'bigint' ? Number(v) : v));

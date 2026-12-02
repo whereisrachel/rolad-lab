@@ -21,7 +21,7 @@ await poolDyn(jobs, 1, async (j) => {
   const rawOut = `data/tmp-lib/${tag}.json`; const hand = order.slice(0, 5).map(c => name(c));
   let rec = null;
   for (let tries = 0; tries < 2 && !rec; tries++) {
-    await runNode('deepw.mjs', { deck: ydk, hand, minutes: MIN, seed: j.s, rawOut, ...(t.hintsFile ? { hintsFile: t.hintsFile } : {}) }, { remote: true, files: [ydk, ...(t.hintsFile ? [t.hintsFile] : [])], outputs: [rawOut], heap: 3000, timeoutMin: MIN * 3 + 15, est: MIN + 2 });
+    await runNode('deepw.mjs', { deck: ydk, hand, minutes: MIN, seed: j.s, rawOut, ...(t.hintsFile ? { hintsFile: t.hintsFile } : {}), ...((t.rulesFor || {})[j.d] ? { rules: t.rulesFor[j.d], hints: false } : {}), ...(t.deepw || {}) }, { remote: true, files: [ydk, ...(t.hintsFile ? [t.hintsFile] : []), ...((t.rulesFor || {})[j.d] ? [t.rulesFor[j.d]] : [])], outputs: [rawOut], heap: 3000, timeoutMin: MIN * 3 + 15, est: MIN + 2 });
     try { rec = JSON.parse(fs.readFileSync(rawOut, 'utf8')); } catch {} }
   if (rec) { const steps = (rec.raw || []).filter(e => e.seat === 0 && !e.auto && e.label).map(e => String(e.label).replace(/^(Selected|Zone)\s+/, ''));
     out[j.d].push({ order: rec.order, extra: rec.extra, gseed: rec.seed, v: rec.v, steps, seed: j.s }); }

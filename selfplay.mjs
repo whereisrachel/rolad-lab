@@ -16,10 +16,18 @@ const L = (JSON.parse(fs.readFileSync(`results/${ID}-lines.json`, 'utf8'))[S.dec
 fs.mkdirSync(path.join(SP, 'lines'), { recursive: true }); fs.writeFileSync(path.join(SP, 'lines', `${ID}.json`), JSON.stringify(L));
 say(`- going-first lines: ${L.length}, average board ${(L.reduce((a, x) => a + x.v, 0) / Math.max(1, L.length)).toFixed(2)}`);
 fs.writeFileSync('data/sp-lines.json', JSON.stringify({ cand: L, best: L }));
+// 1b. opponent lines (Dec 2): each opponent deck searches its own turn 1 for the same deals (judged by its deck rules), so going
+// second we face real searched boards for random hands instead of 3 hand-written boards. Falls back to the boards if it fails.
+let OPPLIB = null; if (S.oppLines !== false) { const od = S.opps.map(o => `decks/${o}.ydk`); const rulesFor = Object.fromEntries(S.opps.map(o => [`decks/${o}.ydk`, `data/deckrules/${o}.json`]));
+  run(['mklib.mjs', JSON.stringify({ id: `${ID}-opp`, decks: od, s0, n: N, minutes: 3, rulesFor })], 'mklib opp');
+  try { const O = JSON.parse(fs.readFileSync(`results/${ID}-opp.json`, 'utf8')); const ok = od.every(d => (O[d] || []).length >= N * 0.8);
+    if (ok) { fs.writeFileSync('data/sp-opplines.json', JSON.stringify(O)); fs.writeFileSync(path.join(SP, 'lines', `${ID}-opp.json`), JSON.stringify(O)); OPPLIB = 'data/sp-opplines.json'; }
+    say(`- opponent lines: ${od.map(d => `${d.replace(/^decks\/o_|\.ydk$/g, '')} ${(O[d] || []).length} (avg ${((O[d] || []).reduce((a, x) => a + x.v, 0) / Math.max(1, (O[d] || []).length)).toFixed(1)})`).join(', ')}${ok ? '' : ' — too few, using the preset boards'}`); }
+  catch (e) { say('- opponent lines failed, using the preset boards'); } }
 for (const k of ['candidate', 'best']) fs.copyFileSync(path.join(SP, 'models', S[k]), `data/sp-${k}.json`);
 // 2. candidate vs best
 run(['calib3.mjs', JSON.stringify({ id: ID, deck: S.deck, modelArms: { cand: 'data/sp-candidate.json', best: 'data/sp-best.json' }, oppModel: 'data/sp-best.json',
-  libDealsArms: 'data/sp-lines.json', s0, thr: 2.6, boardVars: 3, opps: S.opps, sides: ['second', 'first'], n: N, min: 0.5, omin: 0.5, t1: 2, turns: 10, fair: true })], 'calib3');
+  libDealsArms: 'data/sp-lines.json', ...(OPPLIB ? { oppLib: OPPLIB } : {}), s0, thr: 2.6, boardVars: 3, opps: S.opps, sides: ['second', 'first'], n: N, min: 0.5, omin: 0.5, t1: 2, turns: 10, fair: true })], 'calib3');
 const G = JSON.parse(fs.readFileSync(`results/${ID}.json`, 'utf8'));
 fs.mkdirSync(path.join(SP, 'data'), { recursive: true }); fs.writeFileSync(path.join(SP, 'data', `${ID}.json`), JSON.stringify(G));
 const idx = new Map(G.map(g => [`${g.arm}|${g.opp}|${g.side}|${g.seed}|${g.rep}`, g.p]));

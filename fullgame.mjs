@@ -22,7 +22,8 @@ let mine = shuf(ME.main, rng(1000 + (t.seed ?? 7)));
 if (t.hand) { const h = []; for (const n of t.hand) { const c = findCard(n); const code = Array.isArray(c) ? c[0] : c; const i = mine.findIndex(k => name(k) === name(code)); if (i >= 0) h.push(mine.splice(i, 1)[0]); else h.push(code); } mine = [...h, ...mine]; }
 // Nov 30 (calibration 1b): replay a library line exactly — its record's deck order (card codes after the hand) instead of a shuffle
 if (Array.isArray(t.order) && t.order.length) mine = t.order.slice(); // full deck order incl. the hand, as stored in the library record (with t.extra and t.gseed it replays the line exactly)
-let theirs = shuf(OPP.main, rng(t.oppSeed ?? 1));
+let theirs = shuf(OPP.main, rng(t.oppSeed ?? 1)); if (Array.isArray(t.oppOrder) && t.oppOrder.length) theirs = t.oppOrder.slice(); // Dec 2: opponent line library record
+const T1S = (a) => a === 0 ? t.t1steps : t.oppT1steps;
 const oppKey = (t.opp || '').replace(/^.*\//, '').replace(/\.ydk$/, '');
 if (t.oppRules && fs.existsSync(`data/deckrules/${oppKey}.json`)) RULES = { 1: JSON.parse(fs.readFileSync(`data/deckrules/${oppKey}.json`, 'utf8')) };
 // Dec 1: the opponent holds its interruptions for your key cards (value = how much your line loses when that card is stopped, from the hand-trap pivot runs)
@@ -34,7 +35,7 @@ let OPPB = null; if (t.oppBoard && fs.existsSync('data/opp-boards.json')) { cons
 const mins = (A, T) => (T <= 2 && t.t1Minutes && t.t1Minutes[A] != null) ? Math.max(t.t1Minutes[A], (A ? t.oppMinutes : t.minutes) ?? 1) : ((A ? t.oppMinutes : t.minutes) ?? 1);
 const FIRST = t.first === 'me' ? 0 : 1, MAXT = t.maxTurns ?? 10, MIN = { 0: t.minutes ?? 1, 1: t.oppMinutes ?? 1 };
 const game = { id: 'fg', seed: String(t.gseed ?? t.seed ?? 7), first: FIRST, lab: true,
-  seats: { 0: { name: 'A', deck: { main: mine, extra: (t.extra || ME.extra).slice(), side: [] }, hand: mine.slice(0, 5) }, 1: { name: 'o', deck: { ...OPP, main: theirs }, hand: theirs.slice(0, 5) } },
+  seats: { 0: { name: 'A', deck: { main: mine, extra: (t.extra || ME.extra).slice(), side: [] }, hand: mine.slice(0, 5) }, 1: { name: 'o', deck: { ...OPP, main: theirs, ...(t.oppExtra ? { extra: t.oppExtra.slice() } : {}) }, hand: theirs.slice(0, 5) } },
   responses: [], cursor: { 0: 0, 1: 0 }, goldfish: [], bot: {}, script: { 0: ['any'], 1: ['any'] }, stopAfterTurn: null, ...(RULES ? { rules: RULES } : {}), ...(OPPB ? { preset: { 1: OPPB } } : {}) };
 // your hand traps hit their key cards when a bottleneck file exists for their deck (same as the going-second test)
 const chokeFile = `data/choke-${(t.opp || 'decks/o_ss_panama.ydk').replace(/^.*\//, '').replace(/\.ydk$/, '')}.json`;
@@ -124,7 +125,7 @@ for (let guard = 0; guard < 60 && !over(S) && S.turn <= MAXT; guard++) {
     const raw = rxSteps; const Z = {}; for (const l of raw.filter(l => l.startsWith('@'))) { const [n, z] = l.slice(1).split('='); Z[n] = z.split(','); }
     const steps = raw.filter(l => !l.startsWith('@'));
     const take = (d, jj) => { const o = d.options[jj]; if (o.resp === undefined) { const a = E.answer(S0, A, String(jj + 1)); if (!a || !a.resps) return false; for (const r of a.resps) if (!E.push(S0, { seat: A, resp: r.resp, label: r.label })) return false; return true; } return !!E.push(S0, { seat: A, resp: o.resp, label: o.label }); };
-    for (let gd = 0; gd < 900 && S0.pending && !over(S0) && S0.turn === T; gd++) { autoAdvance(S0); if (!S0.pending || over(S0) || S0.turn !== T) break; if (pseat(S0) !== A) break;
+    for (let gd = 0; gd < 900 && S0.pending && !over(S0) && S0.turn === T; gd++) { autoAdvance(S0); if (!S0.pending || over(S0) || S0.turn !== T) break; if (pseat(S0) !== A) { if (process.env.DBGT1) { const dd = E.decision(S0, pseat(S0)); console.error("T1 other seat", pseat(S0), k, dd && dd.prompt, JSON.stringify((dd && dd.options || []).map(o => o.label)).slice(0, 300)); } break; }
       const d = E.decision(S0, A); if (!d || !d.options.length) break; const L = d.options.map(o => o.label); const pr = d.prompt || ''; let i = -1;
       const zm = pr.match(/^Zone for (.+?) —/); if (zm) { const key = Object.keys(Z).find(n => zm[1].includes(n)); if (key) for (const z of Z[key]) { i = L.findIndex(l => l === 'your ' + z); if (i >= 0) break; } }
       const idle = /^Main Phase: choose/.test(pr);
@@ -134,24 +135,24 @@ for (let guard = 0; guard < 60 && !over(S) && S.turn <= MAXT; guard++) {
       if (i < 0) break;
       if (!take(d, i)) break; }
     gq = clone(g0); gq.responses = S0.game.responses.map(e => ({ ...e })); scripted = true; log.push(`T1 designed line: ${k}/${steps.length} steps, then the search`); } catch (e) { log.push('T1 designed line failed: ' + String(e).slice(0, 100)); } }
-  else if (T === 1 && A === 0 && Array.isArray(t.t1steps) && t.t1steps.length) { try { const S0 = await sim(g0); let k = 0;
-    for (let gd = 0; gd < 900 && S0.pending && !over(S0) && S0.turn === T && k < t.t1steps.length; gd++) { autoAdvance(S0); if (!S0.pending || over(S0)) break; if (pseat(S0) !== A) break;
-      const d = E.decision(S0, A); if (!d || !d.options.length) break; const st = String(t.t1steps[k]).trim().toLowerCase(); let j = d.options.findIndex(o => o.label.toLowerCase() === st); if (j < 0) j = d.options.findIndex(o => o.label.toLowerCase().includes(st)); // exact label first (Nov 30: 'Black Chaos' also matched 'Magician of Dark Chaos - Black Chaos')
+  else if (T === 1 && Array.isArray(T1S(A)) && T1S(A).length) { try { const S0 = await sim(g0); let k = 0;
+    for (let gd = 0; gd < 900 && S0.pending && !over(S0) && S0.turn === T && k < T1S(A).length; gd++) { autoAdvance(S0); if (!S0.pending || over(S0)) break; if (pseat(S0) !== A) { if (process.env.DBGT1) { const dd = E.decision(S0, pseat(S0)); console.error("T1 other seat", pseat(S0), k, dd && dd.prompt, JSON.stringify((dd && dd.options || []).map(o => o.label)).slice(0, 300)); } break; }
+      const d = E.decision(S0, A); if (d && d.kind === 'announce') { const raw = String(T1S(A)[k] || ''); const nm = raw.replace(/^Declared\s+/i, ''); const a = /^Declared /i.test(raw) ? E.answer(S0, A, nm) : null; if (!a || !a.resps) break; let okA = true; for (const r of a.resps) if (!E.push(S0, { seat: A, resp: r.resp, label: r.label })) { okA = false; break; } if (!okA) break; k++; continue; } if (!d || !d.options.length) break; const st = String(T1S(A)[k]).trim().toLowerCase(); let j = d.options.findIndex(o => o.label.toLowerCase() === st); if (j < 0) j = d.options.findIndex(o => o.label.toLowerCase().includes(st)); // exact label first (Nov 30: 'Black Chaos' also matched 'Magician of Dark Chaos - Black Chaos')
       if (process.env.DBGT1 === '2') console.error('STEP', k, JSON.stringify(st).slice(0, 60), '| prompt', d.prompt, '|', d.options.slice(0, 4).map(o => o.label.slice(0, 50)).join(' || '));
       const take = (jj) => { const o = d.options[jj]; if (o.resp === undefined) { const a = E.answer(S0, A, String(jj + 1)); if (!a || !a.resps) return false; for (const r of a.resps) E.push(S0, { seat: A, resp: r.resp, label: r.label }); return true; } return !!E.push(S0, { seat: A, resp: o.resp, label: o.label }); };
       if (j >= 0) { if (!take(j)) break; k++; continue; }
       // a recorded window / yes-no / zone / position step that this game didn't ask for: skip it; also skip one step when the next one fits
       if (/^(pass\b|yes$|no$|your [ms]\d|face-(up|down)|default order|finish selection)/i.test(st)) { k++; continue; }
-      if (k + 1 < t.t1steps.length) { const s2 = String(t.t1steps[k + 1]).trim().toLowerCase(); if (d.options.some(o => o.label.toLowerCase().includes(s2))) { k++; continue; } }
+      if (k + 1 < T1S(A).length) { const s2 = String(T1S(A)[k + 1]).trim().toLowerCase(); if (d.options.some(o => o.label.toLowerCase().includes(s2))) { k++; continue; } }
       if (/battle position|^Zone for/i.test(d.prompt || '') || d.options.every(o => /^your [MS]\d|^face-up|^face-down/i.test(o.label))) { if (!take(0)) break; continue; }
       const pz = d.options.findIndex(o => /^Pass\b/i.test(o.label)); if (pz >= 0) { if (!take(pz)) break; continue; }
-      if (process.env.DBGT1) { const dd = E.decision(S0, A); console.error('T1 stop at', k, JSON.stringify(t.t1steps[k]), dd && dd.prompt, JSON.stringify((dd && dd.options || []).map(o => o.label)).slice(0, 800)); } break; }
-    gq = clone(g0); gq.responses = S0.game.responses.map(e => ({ ...e })); scripted = true; log.push(`T1 guide line: ${k}/${t.t1steps.length} steps as written, then the search`); } catch (e) { log.push('T1 guide line failed: ' + String(e).slice(0, 100)); } }
+      if (process.env.DBGT1) { const dd = E.decision(S0, A); console.error('T1 stop at', k, JSON.stringify(T1S(A)[k]), dd && dd.prompt, JSON.stringify((dd && dd.options || []).map(o => o.label)).slice(0, 800)); } break; }
+    gq = clone(g0); gq.responses = S0.game.responses.map(e => ({ ...e })); scripted = true; log.push(`T1 ${A === 0 ? 'guide' : 'opponent'} line: ${k}/${T1S(A).length} steps as written, then the search`); } catch (e) { log.push('T1 guide line failed: ' + String(e).slice(0, 100)); } }
   const skipOpp = !!(t.oppSkipT1 && T === 1 && A === 1); // Dec 1: opponent's turn 1 is the preset end board — no search, straight to End Phase
   let plan = null; if (!scripted && !skipOpp) try { const gp = clone(g0); gp.noHand = { [B]: true }; const rp = await search(gp, mins(A, T) * 0.4); plan = (rp.raw || []).slice(pre.length).filter(e => e.seat === A && !e.auto); } catch {}
 
   if (plan && plan.length) { const S0 = await sim(g0); let k = 0; const hit = () => S0.game.responses.slice(pre.length).some(e => e.seat === B && /^Activate .*\(hand\)/.test(e.label || ''));
-    for (let i = 0; i < 5000 && S0.pending && !over(S0) && S0.turn === T && k < plan.length && !hit(); i++) { autoAdvance(S0); if (!S0.pending || over(S0) || hit()) break; if (pseat(S0) !== A) break; const e = plan[k]; let ok = false;
+    for (let i = 0; i < 5000 && S0.pending && !over(S0) && S0.turn === T && k < plan.length && !hit(); i++) { autoAdvance(S0); if (!S0.pending || over(S0) || hit()) break; if (pseat(S0) !== A) { if (process.env.DBGT1) { const dd = E.decision(S0, pseat(S0)); console.error("T1 other seat", pseat(S0), k, dd && dd.prompt, JSON.stringify((dd && dd.options || []).map(o => o.label)).slice(0, 300)); } break; } const e = plan[k]; let ok = false;
       try { if (e.label) { const d = E.decision(S0, A); const o = d && d.options.find(x => x.label === e.label); if (o && o.resp) ok = E.push(S0, { seat: A, resp: o.resp, label: o.label }); else ok = E.push(S0, { seat: A, resp: e.resp, label: e.label }); } else ok = E.push(S0, { seat: A, resp: e.resp }); } catch { ok = false; }
       if (!ok) break; k++; }
     gq = clone(g0); gq.responses = S0.game.responses.map(e => ({ ...e })); }
@@ -162,7 +163,7 @@ for (let guard = 0; guard < 60 && !over(S) && S.turn <= MAXT; guard++) {
     for (let round = 0; round < 4; round++) { const gp = clone(gcur); gp.noHand = { [B]: true }; gp.noSet = { [B]: true }; let rp; try { rp = await search(gp, tot / 4); } catch { break; }
       const base = gcur.responses.length; const pl = (rp.raw || []).slice(base).filter(e => e.seat === A && !e.auto); if (!pl.length) break;
       const S0 = await sim(gcur); let k = 0; const hid = () => S0.game.responses.slice(base).some(e => e.seat === B && /^Activate .*\((hand|S\d)\)/.test(e.label || ''));
-      for (let i = 0; i < 5000 && S0.pending && !over(S0) && S0.turn === T && k < pl.length && !hid(); i++) { autoAdvance(S0); if (!S0.pending || over(S0) || hid()) break; if (pseat(S0) !== A) break; const e = pl[k]; let ok = false;
+      for (let i = 0; i < 5000 && S0.pending && !over(S0) && S0.turn === T && k < pl.length && !hid(); i++) { autoAdvance(S0); if (!S0.pending || over(S0) || hid()) break; if (pseat(S0) !== A) { if (process.env.DBGT1) { const dd = E.decision(S0, pseat(S0)); console.error("T1 other seat", pseat(S0), k, dd && dd.prompt, JSON.stringify((dd && dd.options || []).map(o => o.label)).slice(0, 300)); } break; } const e = pl[k]; let ok = false;
         try { const d = E.decision(S0, A); const o2 = e.label && d && d.options.find(x => x.label === e.label); ok = o2 && o2.resp !== undefined ? E.push(S0, { seat: A, resp: o2.resp, label: o2.label }) : E.push(S0, { seat: A, resp: e.resp, label: e.label }); } catch { ok = false; }
         if (!ok) break; k++; }
       gcur = clone(g0); gcur.responses = S0.game.responses.map(e => ({ ...e })); if (!hid()) break; }
