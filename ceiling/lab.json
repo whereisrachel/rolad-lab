@@ -1,1 +1,1 @@
-{"id":"h2h1","script":"calib3.mjs","args":{"id":"h2h1","deck":"decks/final-br.ydk","evalArms":["learned","base"],"libDeals":"data/libdeals-br.json","thr":2.6,"boardVars":3,"opps":["o_toon","o_elfnote","o_typhoon","o_angelechy"],"sides":["second","first"],"n":60,"min":0.5,"omin":0.5,"t1":2,"turns":10,"fair":true}}
+{"id":"lib760","script":"mklib.mjs","args":{"id":"lib760","decks":["decks/final-br.ydk"],"s0":760,"n":60,"minutes":5}}
