@@ -33,4 +33,4 @@ Not stored before Dec 2: full board states turn by turn (only summaries). From D
 - g1-2001: 563
 - g1-sw: 62
 - libfiend: 0
-- data1a: 957 (with board snapshots)
+- data1a: 957 (with board snapshots)- data1b: 2374 (with board snapshots)
