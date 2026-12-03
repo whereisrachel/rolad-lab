@@ -42,3 +42,4 @@ Not stored before Dec 2: full board states turn by turn (only summaries). From D
 - sp1: self-play round 1 games (v2 vs v1)
 - crt2: creativity check with exploration (8 pushed searches per hand)
 - opplib0: opponent turn-1 line library, deals 700-759 (Toon 60, Elfnote 49, Typhoon 60, Angelechy 60)
+- opp1: going second vs opponents replaying their own searched turn-1 lines (stopped at 298/960; 80% win — searched boards far too weak)
