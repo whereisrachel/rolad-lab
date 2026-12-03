@@ -65,8 +65,14 @@ def baseline_from_log(g, T):
 rows, labels, groups, base, is_end = [], [], [], [], []
 for gi, g in enumerate(games):
     first_me = g['side'] == 'first'
+    T_start = None
     for st in g['states']:
         if 'p' not in st: continue
+        # Dec 3 fix: fullgame takes the 'end' snapshot after the engine has moved to the next turn, so st['turn'] is T+1
+        # there. Label it as the turn just played (as the search sees it at play time) and read THAT turn's hand-written
+        # score — before this, end rows read the next turn's log line (a look-ahead leak) and had the wrong turn player.
+        if st['tag'] == 'start': T_start = st['turn']
+        elif T_start is not None and st['turn'] != T_start: st = {**st, 'turn': T_start}
         T = st['turn']; tp = 0 if ((T % 2 == 1) == first_me) else 1
         for me in (0, 1):
             d, s = row(st, me, tp, g.get('opp'))

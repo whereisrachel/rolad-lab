@@ -16,7 +16,16 @@ const { measured } = RULES ? await import('./src/measured.mjs') : {}; const EN =
 const threat = (S, s) => { let v = 0; const seen = new Set(); const me = EN.teamOf(S.game, s);
   for (const loc of [EN.L.MZONE, EN.L.SZONE]) for (const c of S.lb.duelQueryLocation(S.h, { flags: 0x1, controller: me, location: loc }).filter(c => c && c.code)) { const n = name(c.code); if (seen.has(n)) continue; seen.add(n); if (RULES.cards[n]) v += RULES.cards[n].threat || 0; }
   return v; };
-const EVALF = RULES ? (S, s) => threat(S, s) + measured(S, s) + (MU && usedMU(S) ? 3 : 0) : (S, s) => disruption(S, s) + learnedTerm(S, s) + (MU && usedMU(S) ? 3 : 0);
+// Dec 3: t.valueModel + t.asOpp (matchup key, e.g. 'o_toon') -> judge a non-ROLAD deck's turn-1 board by RESULTS: the learned
+// model's chance that this deck beats ROLAD from here (opponent's seat, ROLAD to move next with an unknown 6-card hand — three
+// fixed sample hands from t.vsDeck stand in for it). Replaces the hand-written threat list as the search target; the list's
+// score stays only as one input the model can weigh (as in training). Scaled 5 + 2.5 x log-odds to sit near the old 0-12 range.
+let VJ = null, VJside = null, VJhw = null;
+if (t.valueModel) { const OJ = await import('./src/oppjudge.mjs'); const E2 = EN || await import('./src/engine.mjs'); const VM = OJ.loadValue(t.valueModel); const R = OJ.rolHands(t.vsDeck);
+  VJside = (S, s) => OJ.sideOf(E2, S, s); VJhw = (S, s) => (RULES ? threat(S, s) + measured(S, s) : 0) - 0.8; // hand-written board diff as training saw it (ROLAD's hand traps ~0.8)
+  VJ = (S, s) => { let me; try { me = VJside(S, s); } catch { return 0; } return OJ.scoreOpp(VM, me, VJhw(S, s), t.asOpp, R, S.turn || 1, S.lp ? S.lp[E2.teamOf(S.game, s)] : 8000); }; }
+const BASEF = VJ ? VJ : RULES ? (S, s) => threat(S, s) + measured(S, s) : null; // the real board score (no exploration bonus); null = ROLAD's own scoring
+const EVALF = BASEF ? (S, s) => BASEF(S, s) + (MU && usedMU(S) ? 3 : 0) : (S, s) => disruption(S, s) + learnedTerm(S, s) + (MU && usedMU(S) ? 3 : 0);
 const OPP = parseYdk(fs.readFileSync(path.join(ROOT, 'decks', 'oppHT.ydk'), 'utf8')); const GS = 13039848;
 const pool = deck.main.slice(); const h = t.hand.map(n => { const c = findCard(n); const code = Array.isArray(c) ? c[0] : c; let i = pool.findIndex(k => name(k) === name(code)); if (i < 0) { pool.push(code); i = pool.length - 1; } return pool.splice(i, 1)[0]; });
 // opponent: goldfish, or holding hand traps it fires at the first legal moment (t.scn: none | ash | imperm | droll | any combination joined by +)
@@ -103,9 +112,9 @@ const hl = (String(best.board || '').match(/\n\s*Hand: ([^\n]*)/g) || []).pop() 
 if (best.raw && best.raw.length && t.prune !== false && process.env.PRUNE !== '0') { try {
   const { replay } = await import('./src/replay.mjs');
   const START = /^(Activate .*\((hand|S\d|M\d|EMZ-[LR]|GY|Field|FZ|banishment|PZ-[LR]|Deck|Extra Deck)\)|Normal Summon .*\(|Set (Spell\/Trap|monster)|Special Summon \(procedure\)|Link Summon|Synchro Summon|Xyz Summon|Tribute Summon|Ritual Summon|Fusion Summon)/;
-  const val = async (steps) => { let mx = -1; try { await replay(mk(), steps, (S) => { const v = disruption(S, 0); if (v > mx) mx = v; }); } catch {} return mx; };
+  const val = async (steps) => { let mx = -1e9; try { await replay(mk(), steps, (S) => { const v = BASEF ? BASEF(S, 0) : disruption(S, 0); if (v > mx) mx = v; }); } catch {} return mx; };
   let steps = best.raw.filter(e => e.seat === 0 && !e.auto && e.label); const base = await val(steps); let dropped = [];
-  if (base >= (best.score || 0) - 0.05) {
+  if (base >= (best.score || 0) - (MU && usedMU({ game: { responses: best.raw } }) ? 3 : 0) - 0.05) {
     const blocks = () => { const b = []; steps.forEach((e, i) => { if (START.test(e.label) || !b.length) b.push([i, i]); else b[b.length - 1][1] = i; }); return b; };
     for (let bi = blocks().length - 1; bi >= 0; bi--) { const B = blocks(); if (bi >= B.length) continue; const [a0, a1] = B[bi]; const trial = [...steps.slice(0, a0), ...steps.slice(a1 + 1)];
       const v = await val(trial); if (v >= base - 0.01) { dropped.push(steps[a0].label); steps = trial; } }
@@ -127,6 +136,11 @@ const used = (best.line || []).join(' | ');
 if (process.env.PROF2) { const { T2 } = await import('./src/searchplayer.mjs'); console.error('T2 ' + JSON.stringify(T2)); }
 // continuous learning: every finished game adds its best line to the list's learning log (unless this game is a test that must stay independent)
 const MUSED = MU ? (best.raw || []).some(r => r.seat === 0 && MU.test(r.label || '')) : false;
-if (t.rawOut) { try { fs.writeFileSync(t.rawOut, JSON.stringify({ hand: t.hand, v: (best.score || 0) - (MUSED ? 3 : 0), usedMust: MUSED, raw: best.raw || [], keys: best.keys || [], order: [...h, ...pool], extra: deck.extra, seed: t.seed ?? 7, after: AFTER, used: t.hand.map(n => (best.line || []).join(' | ').includes(n)) })); } catch (e) { console.error('rawOut ' + e.message); } }
+// Dec 3: opponent libraries keep the end board itself (side snapshot + hand-written score), so a stored line can be re-scored
+// by a newer model without replaying it (oppkeep.mjs keeps whichever line the current judge rates higher).
+let END = null; if (VJ && best.raw && best.raw.length) { try { const { replay } = await import('./src/replay.mjs'); let fin = null, mx = -1e9;
+  const r = await replay(mk(), best.raw.filter(e => e.seat === 0 && !e.auto && e.label), (S) => { const v = VJ(S, 0); if (v > mx) { mx = v; fin = { side: VJside(S, 0), hw: VJhw(S, 0), turn: S.turn || 1 }; } });
+  END = fin; } catch (e) { END = { err: String(e).slice(0, 120) }; } }
+if (t.rawOut) { try { fs.writeFileSync(t.rawOut, JSON.stringify({ ...(END ? { end: END, judge: t.valueModel } : {}), hand: t.hand, v: (best.score || 0) - (MUSED ? 3 : 0), usedMust: MUSED, raw: best.raw || [], keys: best.keys || [], order: [...h, ...pool], extra: deck.extra, seed: t.seed ?? 7, after: AFTER, used: t.hand.map(n => (best.line || []).join(' | ').includes(n)) })); } catch (e) { console.error('rawOut ' + e.message); } }
 if (t.learn !== false) logGame(t.learnLog || HP, { v: best.score || 0, keys: best.keys || [] });
 console.log('RESULT ' + JSON.stringify({ ...(t.wantRaw ? { raw: (best.raw || []).filter(e => e.seat === 0 && !e.auto && e.label), fromParent: !!best.fromParent } : {}), dropped: best.dropped || [], v: best.score || 0, extra: best.extra || null, keys: best.keys || [], board: (String(best.board || '').split('YOU:')[1] || ''), line: (best.line || []).filter(l => /Summon|Activate|Selected/.test(l)).slice(0, 60), used: t.hand.map(n => used.includes(n)), left, po: searchT1.TOTPO || 0, ppm1: globalThis.RATE1 ?? null, smart: globalThis.SMART ?? null, offered: [...(searchT1.OFFERED || [])].slice(0, 500), usedMust: MU ? (best.line || []).some(l => MU.test(l)) : null }, (_, v) => typeof v === 'bigint' ? Number(v) : v));
