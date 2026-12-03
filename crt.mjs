@@ -23,7 +23,9 @@ await poolDyn(jobs, 1, async (j) => {
   let r = await deepOne(j, {}, 'plain'); const plainV = r ? r.v : null; let via = 'plain';
   if (t.explore && r) { const used = (r.raw || []).map(e => e.label || '').join(' | ');
     const names = [...new Set([...DK.extra, ...DK.main].map(c => cname(c)))].filter(n => n && !used.includes(n)).slice(0, t.explore);
-    const probes = await Promise.all(names.map((n, i) => deepOne(j, { mustUse: esc(n), minutes: t.exploreMin || 3 }, 'x' + i).then(q => q && { q, n })));
+    // Dec 3: probes in batches (crt3 died at 54 min, exit 143: ~30 probes per hand at once; pieces the busy hub didn't take within 3 min
+    // were pulled back and run on the coordinator all together -> out of memory). Batches of t.exploreBatch (default 4).
+    const probes = []; const BS = t.exploreBatch || 4; for (let b = 0; b < names.length; b += BS) probes.push(...await Promise.all(names.slice(b, b + BS).map((n, i) => deepOne(j, { mustUse: esc(n), minutes: t.exploreMin || 3 }, 'x' + (b + i)).then(q => q && { q, n }))));
     for (const p of probes) if (p && p.q && p.q.v > (r ? r.v : -1) + 1e-9) { r = p.q; via = p.n; } }
   const labels = r ? (r.raw || []).filter(e => e.seat === 0 && e.label).map(e => e.label).join(' || ') : '';
   out.push({ hand: j.hn, minutes: j.mn, seed: j.s, v: r ? r.v : null, plain: plainV, via, marks: Object.keys(MARK).filter(k => MARK[k].test(labels)), steps: r ? (r.raw || []).filter(e => e.seat === 0 && !e.auto && e.label).length : 0 });
