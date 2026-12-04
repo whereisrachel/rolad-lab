@@ -127,7 +127,10 @@ cur_lr = float(saved_lr) if (args.adaptive_lr and saved_lr) else args.lr   # the
 for g in opt.param_groups: g['lr'] = cur_lr
 MY_MTIME = os.path.getmtime(os.path.abspath(__file__))
 if HUB is not None and HUB.ok():
-    SYNC = hubsync.Sync(HUB, args.ckpt_dir, log); SYNC.start(); log('cloud sync on: saves go to the lab hub, cloud planner data comes back')
+    try:
+        hubsync.start_process(args.ckpt_dir); log('cloud sync on (separate process): saves go to the lab hub, cloud planner data comes back')
+    except Exception as e:
+        log('cloud sync process not started:', repr(e)[:150])
 STOP_REQ = False
 def _stop(*_):
     global STOP_REQ; STOP_REQ = True
@@ -189,7 +192,6 @@ def save(final=False):
     path = os.path.join(args.ckpt_dir, f'gpu_{int(time.time())}_{tag}.pt')
     tmp = path + '.tmp'
     torch.save({'model': sd, 'optim': opt.state_dict(), 'global_step': global_step, 'lr': cur_lr}, tmp); os.replace(tmp, path)
-    if SYNC is not None: SYNC.saved(path, global_step)
     fpath = None
     if template:
         fpath = os.path.join(args.ckpt_dir, f'{int(time.time())}_{tag}.flax_model')
@@ -335,14 +337,14 @@ class BCBuffer:
         for f in new[-50:]:
             self.seen.add(f)
             try:
-                z = np.load(f)
+                with np.load(f) as zf: z = {k: zf[k] for k in list(OBS_KEYS) + ['mem', 'act']}   # read each array once (zf[k] re-reads the file every time)
                 if self.data is None:
                     self.data = {k: np.zeros((self.cap,) + z[k].shape[1:], z[k].dtype) for k in OBS_KEYS}
                     self.mem = np.zeros((self.cap, z['mem'].shape[1]), np.float32); self.act = np.zeros(self.cap, np.int64)
-                for i in range(len(z['act'])):
-                    for k in OBS_KEYS: self.data[k][self.pos] = z[k][i]
-                    self.mem[self.pos] = z['mem'][i]; self.act[self.pos] = z['act'][i]
-                    self.pos = (self.pos + 1) % self.cap; self.n = min(self.n + 1, self.cap)
+                m = len(z['act']); idx = (self.pos + np.arange(m)) % self.cap
+                for k in OBS_KEYS: self.data[k][idx] = z[k]
+                self.mem[idx] = z['mem']; self.act[idx] = z['act']
+                self.pos = (self.pos + m) % self.cap; self.n = min(self.n + m, self.cap)
             except Exception as ex:
                 log('bad search shard', os.path.basename(f), repr(ex)[:120])
     def sample(self, b):
