@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.dirname(__file__)); import hubc
 p = argparse.ArgumentParser(); p.add_argument('--run', required=True); p.add_argument('--minutes', type=float, default=330); p.add_argument('--who', default='github')
 p.add_argument('--envs', type=int, default=48)
 a = p.parse_args(); T0 = time.time(); WHO = a.who
-RUN = a.run; CK = os.path.join(RUN, 'ck'); os.makedirs(os.path.join(CK, 'search'), exist_ok=True)
+RUN = os.path.abspath(a.run); CK = os.path.join(RUN, 'ck'); os.makedirs(os.path.join(CK, 'search'), exist_ok=True)
 L = hubc.lease('learner', WHO, 20 * 60, info={'kind': 'github', 'since': int(T0)})
 if not L.get('ok'):
     print('lease held by', L.get('holder'), '- nothing to do'); sys.exit(0)

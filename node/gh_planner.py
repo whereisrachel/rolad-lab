@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.dirname(__file__)); import hubc
 p = argparse.ArgumentParser(); p.add_argument('--run', required=True); p.add_argument('--minutes', type=float, default=330); p.add_argument('--who', default='gh-planner')
 p.add_argument('--parallel', type=int, default=4)
 a = p.parse_args(); T0 = time.time(); WHO = a.who
-RUN = a.run; CK = os.path.join(RUN, 'ck'); os.makedirs(os.path.join(CK, 'search'), exist_ok=True)
+RUN = os.path.abspath(a.run); CK = os.path.join(RUN, 'ck'); os.makedirs(os.path.join(CK, 'search'), exist_ok=True)
 cur = None
 def refresh_model():
     global cur
