@@ -8,6 +8,8 @@ git reset -q --hard origin/vm
 new=$(git rev-parse HEAD)
 # the engine package must load; reinstall it if not (self-repair)
 [ -f node_modules/ocgcore-wasm/package.json ] || { rm -rf node_modules; npm ci --silent; sudo systemctl restart libbuild libserve; echo "$(date -Is) reinstalled packages" >> /home/ubuntu/autoupdate.log; }
+# Dec 4: the always-on YGO Agent node (night trainer / planner); idempotent, also repairs a stopped service
+[ -f tools/ygo-ensure.sh ] && bash tools/ygo-ensure.sh >> /home/ubuntu/ygo-ensure.log 2>&1
 [ "$old" = "$new" ] && exit 0
 changed=$(git diff --name-only "$old" "$new")
 echo "$changed" | grep -q package-lock.json && npm ci --silent
