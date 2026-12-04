@@ -1,0 +1,26 @@
+name: ygoai-probe
+# Dec 4: checks that Actions run and what the hub sees (helper names / slots only; the hub address stays secret)
+on:
+  push:
+    branches: [ygoai-probe]
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env: { HUB_URL: "${{ secrets.HUB_URL }}", TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          mkdir out && cd out
+          S=$(curl -s -m 20 "$HUB_URL/status" || echo '{}')
+          echo "$S" | python3 -c "
+          import sys, json
+          try: d = json.load(sys.stdin)
+          except Exception: d = {}
+          keep = {k: v for k, v in d.items() if k in ('waiting', 'running', 'done', 'helpers', 'workers', 'slots', 'uptime', 'version')}
+          print(json.dumps({'hub_reachable': bool(d), 'keys': sorted(d.keys())[:40], 'summary': keep}, indent=1, default=str)[:6000])" > hub.json
+          echo "runner: $(nproc) cores, $(free -g | awk '/Mem/{print $2}') GB, $(uname -m), $(date -Is)" > runner.txt
+          git init -q . && git checkout -q -b ygoai-status && git add -A
+          git -c user.name=rolad-lab -c user.email=noreply@github.com commit -qm "probe $(date -Is)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/ygoai-status
