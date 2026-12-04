@@ -27,7 +27,7 @@ hubc.log(WHO, f'cloud trainer started from {name} ({step / 1e6:.1f}M moves), {le
 port = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'port')
 cmd = [sys.executable, os.path.join(port, 'train.py'), '--deck', os.path.join(RUN, 'decks'), '--code-list', os.path.join(RUN, 'code_list_ours.txt'), '--ckpt-dir', CK,
        '--resume', '--device', 'cpu', '--num-envs', str(a.envs), '--num-steps', '128', '--num-minibatches', '16', '--focus-deck', 'final-br', '--ent-coef', '0.03',
-       '--sil-coef', '1.0', '--bc-coef', '1.0', '--bc-batches', '1', '--save-every', '250000', '--eval-every', '0', '--self-update', '0', '--seed', str(int(T0) % 100000),
+       '--sil-coef', '1.0', '--bc-coef', '1.0', '--bc-batches', '1', '--save-every', '250000', '--eval-every', '0', '--self-update', '0', '--cloud-sync', '0', '--torch-threads', str(os.cpu_count() or 4), '--seed', str(int(T0) % 100000),
        '--max-minutes', str(max(10, a.minutes - (time.time() - T0) / 60 - 10))]
 tr = subprocess.Popen(cmd, cwd=RUN)
 uploaded = set(glob.glob(os.path.join(CK, 'gpu_*.pt'))); last_shards = time.time(); last_log = 0; handed = False

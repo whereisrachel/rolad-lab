@@ -44,6 +44,8 @@ p.add_argument('--adaptive-lr', type=int, default=1, help='1 = raise/lower the l
 p.add_argument('--target-kl', type=float, default=0.005); p.add_argument('--lr-min', type=float, default=2e-5); p.add_argument('--lr-max', type=float, default=4e-4)
 p.add_argument('--rollback-below', type=float, default=0.40, help='if newest scores below this vs best in a self-test, go back to best (0 = off)')
 p.add_argument('--self-update', type=int, default=1, help='1 = when train.py changes on disk: save, then exit (code 3) so the launcher restarts the new version')
+p.add_argument('--torch-threads', type=int, default=0, help='processor threads for learning (0 = all but 2)')
+p.add_argument('--cloud-sync', type=int, default=1, help='1 = share the model with the cloud trainer/planners through the lab hub (data\\hub.json); 0 = off')
 p.add_argument('--max-options', type=int, default=24); p.add_argument('--n-history-actions', type=int, default=32)
 args = p.parse_args()
 CFG = dict(gamma=args.gamma, gae_lambda=args.gae_lambda, upgo=not args.no_upgo, clip_coef=args.clip_coef, dual_clip_coef=args.dual_clip_coef,
@@ -55,7 +57,7 @@ else:
     dev = torch.device(args.device)
 torch.manual_seed(args.seed); np.random.seed(args.seed)
 if dev.type == 'cpu':
-    torch.set_num_threads(max(1, (os.cpu_count() or 2) - 2))
+    torch.set_num_threads(args.torch_threads or max(1, (os.cpu_count() or 2) - 2))
 
 import ygoenv
 from ygoai.utils import init_ygopro
@@ -89,6 +91,12 @@ def flax_is_finite(path):
 
 
 # ---------- model / optimiser / start point ----------
+HUB = None; SYNC = None
+if args.cloud_sync and args.resume:
+    try:
+        import hubsync; HUB = hubsync.before_resume(args.ckpt_dir, log)
+    except Exception as e:
+        log('cloud sync not started:', repr(e)[:150])
 model = RNNAgent()
 opt_state = None; global_step = 0; start_from = None; saved_lr = None
 cands = []
@@ -118,6 +126,8 @@ if opt_state is not None:
 cur_lr = float(saved_lr) if (args.adaptive_lr and saved_lr) else args.lr   # the self-tuned rate carries over restarts
 for g in opt.param_groups: g['lr'] = cur_lr
 MY_MTIME = os.path.getmtime(os.path.abspath(__file__))
+if HUB is not None and HUB.ok():
+    SYNC = hubsync.Sync(HUB, args.ckpt_dir, log); SYNC.start(); log('cloud sync on: saves go to the lab hub, cloud planner data comes back')
 STOP_REQ = False
 def _stop(*_):
     global STOP_REQ; STOP_REQ = True
@@ -179,6 +189,7 @@ def save(final=False):
     path = os.path.join(args.ckpt_dir, f'gpu_{int(time.time())}_{tag}.pt')
     tmp = path + '.tmp'
     torch.save({'model': sd, 'optim': opt.state_dict(), 'global_step': global_step, 'lr': cur_lr}, tmp); os.replace(tmp, path)
+    if SYNC is not None: SYNC.saved(path, global_step)
     fpath = None
     if template:
         fpath = os.path.join(args.ckpt_dir, f'{int(time.time())}_{tag}.flax_model')
