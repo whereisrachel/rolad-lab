@@ -8,17 +8,7 @@ permissions:
 env:
   HUB_URL: ${{ secrets.HUB_URL }}
 jobs:
-  seed:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          S=$(python3 -c "print('%012d' % 68567040)")
-          curl -s -m 300 -T seed/ck.pt "$HUB_URL/ygo/put/ck-$S-pc-seed.pt"; echo
-          curl -s -m 300 -T seed/model.pt "$HUB_URL/ygo/put/model-$S-pc-seed.pt"; echo
   work:
-    needs: seed
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy: { fail-fast: false, matrix: { role: [learner, planner] } }
@@ -35,8 +25,9 @@ jobs:
           pip install -q numpy optree dm-env gym gymnasium msgpack packaging
       - env: { PYTHONPATH: "${{ github.workspace }}/rt/ygo-agent:${{ github.workspace }}/rt/ygo-agent/ygoenv", LD_LIBRARY_PATH: "${{ github.workspace }}/rt/lib" }
         run: |
-          if [ "${{ matrix.role }}" = learner ]; then python code/node/gh_learner.py --run rt/run --minutes 14 --who gh-learner-test; tail -n 5 rt/run/ck/train-gpu.log;
-          else python code/node/gh_planner.py --run rt/run --minutes 12 --who gh-planner-test; tail -n 5 rt/run/ck/search-worker.log; fi
+          if [ "${{ matrix.role }}" = learner ]; then python code/node/gh_learner.py --run rt/run --minutes 16 --who gh-learner-test > out.txt 2>&1; tail -n 4 rt/run/ck/train-gpu.log >> out.txt 2>&1;
+          else python code/node/gh_planner.py --run rt/run --minutes 13 --who gh-planner-test > out.txt 2>&1; tail -n 4 rt/run/ck/search-worker.log >> out.txt 2>&1; fi
+          grep -v -i "gym\|warn" out.txt | tail -n 25 | python3 -c "import sys,json,urllib.request,os;t=sys.stdin.read()[-1900:];urllib.request.urlopen(urllib.request.Request(os.environ['HUB_URL'].rstrip('/')+'/ygo/log',data=json.dumps({'who':'test-${{ matrix.role }}','msg':t}).encode()),timeout=30)"
   report:
     needs: work
     if: always()
