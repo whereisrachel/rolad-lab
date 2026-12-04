@@ -4,15 +4,15 @@
 import os, sys, time, glob, re, subprocess, signal, argparse
 sys.path.insert(0, os.path.dirname(__file__)); import hubc
 p = argparse.ArgumentParser(); p.add_argument('--run', required=True); p.add_argument('--minutes', type=float, default=330); p.add_argument('--who', default='github')
-p.add_argument('--envs', type=int, default=48)
+p.add_argument('--envs', type=int, default=48); p.add_argument('--lease', default='learner')
 a = p.parse_args(); T0 = time.time(); WHO = a.who
 RUN = os.path.abspath(a.run); CK = os.path.join(RUN, 'ck'); os.makedirs(os.path.join(CK, 'search'), exist_ok=True)
-L = hubc.lease('learner', WHO, 20 * 60, info={'kind': 'github', 'since': int(T0)})
+L = hubc.lease(a.lease, WHO, 20 * 60, info={'kind': 'github', 'since': int(T0)})
 if not L.get('ok'):
     print('lease held by', L.get('holder'), '- nothing to do'); sys.exit(0)
 name, step = hubc.newest('ck-')
 if not name:
-    hubc.log(WHO, 'no model in the store yet - waiting for the PC to upload one'); hubc.release('learner', WHO); sys.exit(0)
+    hubc.log(WHO, 'no model in the store yet - waiting for the PC to upload one'); hubc.release(a.lease, WHO); sys.exit(0)
 hubc.get(name, os.path.join(CK, f'gpu_{int(time.time())}_{step / 1e6:.1f}M.pt'))
 have = set()
 def pull_shards(n=150):
@@ -48,7 +48,7 @@ def prune():
 while tr.poll() is None:
     time.sleep(30)
     try:
-        r = hubc.lease('learner', WHO, 20 * 60, info={'kind': 'github', 'since': int(T0)})
+        r = hubc.lease(a.lease, WHO, 20 * 60, info={'kind': 'github', 'since': int(T0)})
         if not r.get('ok') and not handed:
             handed = True; hubc.log(WHO, f'{r.get("holder")} took over the training - saving and handing over'); tr.send_signal(signal.SIGTERM)
         upload_new()
@@ -60,4 +60,4 @@ while tr.poll() is None:
         print('sync error', repr(e)[:200])
 time.sleep(5); upload_new()
 hubc.log(WHO, f'cloud trainer finished (exit {tr.returncode})' + (' - handed over' if handed else ''))
-if not handed: hubc.release('learner', WHO)
+if not handed: hubc.release(a.lease, WHO)
