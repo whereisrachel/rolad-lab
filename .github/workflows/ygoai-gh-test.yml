@@ -1,0 +1,55 @@
+name: ygoai-gh-test
+# Dec 4: end-to-end test of the cloud trainer + planner (short runs). Seeds the hub store with a model first.
+on:
+  push:
+    branches: [ygoai-gh-test]
+permissions:
+  contents: write
+env:
+  HUB_URL: ${{ secrets.HUB_URL }}
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          S=$(python3 -c "print('%012d' % 68567040)")
+          curl -s -m 300 -T seed/ck.pt "$HUB_URL/ygo/put/ck-$S-pc-seed.pt"; echo
+          curl -s -m 300 -T seed/model.pt "$HUB_URL/ygo/put/model-$S-pc-seed.pt"; echo
+  work:
+    needs: seed
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { role: [learner, planner] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: ygoai, path: code }
+      - uses: actions/checkout@v4
+        with: { ref: ygoai-runtime, path: rtpkg }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: |
+          mkdir rt && tar -xzf rtpkg/ygoai-runtime.tar.gz -C rt
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q numpy optree dm-env gym gymnasium msgpack packaging
+      - env: { PYTHONPATH: "${{ github.workspace }}/rt/ygo-agent:${{ github.workspace }}/rt/ygo-agent/ygoenv", LD_LIBRARY_PATH: "${{ github.workspace }}/rt/lib" }
+        run: |
+          if [ "${{ matrix.role }}" = learner ]; then python code/node/gh_learner.py --run rt/run --minutes 14 --who gh-learner-test; tail -n 5 rt/run/ck/train-gpu.log;
+          else python code/node/gh_planner.py --run rt/run --minutes 12 --who gh-planner-test; tail -n 5 rt/run/ck/search-worker.log; fi
+  report:
+    needs: work
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env: { TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          mkdir out && cd out
+          { echo "lease: $(curl -s -m 20 "$HUB_URL/ygo/lease?name=learner")";
+            curl -s -m 20 "$HUB_URL/ygo/list" | python3 -c "import sys,json;d=json.load(sys.stdin);print(len(d),'files');[print(x['name'],x['size']) for x in d[-30:]]";
+            echo "log:"; curl -s -m 20 "$HUB_URL/ygo/log?n=80" | python3 -c "import sys,json;print('\n'.join(json.load(sys.stdin).get('lines',[])))"; } > hub.txt 2>&1
+          date -Is > when.txt
+          git init -q . && git checkout -q -b ygoai-status && git add -A
+          git -c user.name=rolad-lab -c user.email=noreply@github.com commit -qm "gh test report $(date -Is)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/ygoai-status
