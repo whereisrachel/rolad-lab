@@ -2,16 +2,31 @@ name: ygo-planner
 # ROLAD AI cloud planners (Dec 4): GitHub machines run the AI's own planner around the clock with the newest model from the
 # hub store and upload its training targets there for whichever trainer is running (PC by day, cloud trainer by night).
 # A new round queues every 30 min, so a finished round is replaced right away. Code: branch ygoai; engine: ygoai-runtime.
+# Machine 1 also becomes the cloud trainer whenever nobody holds the training lease (PC off), within ~2 min.
+# Each round queues the next one itself (repository_dispatch), so the chain doesn't depend on GitHub's cron; the cron and a
+# push of ygoai/kick.txt on main are fallbacks/starters.
 on:
   schedule:
     - cron: '7,37 * * * *'
   workflow_dispatch:
+  repository_dispatch:
+    types: [ygo-planner]
+  push:
+    branches: [main]
+    paths: ['ygoai/kick.txt']
 concurrency: { group: ygo-planner, cancel-in-progress: false }
 permissions:
-  contents: read
+  contents: write
 env:
   HUB_URL: ${{ secrets.HUB_URL }}
 jobs:
+  queue-next:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          curl -s -o /dev/null -w "queued next round: %{http_code}\n" -X POST -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/dispatches" -d '{"event_type":"ygo-planner"}'
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 350
@@ -31,4 +46,4 @@ jobs:
           pip install -q numpy optree dm-env gym gymnasium msgpack packaging
       - timeout-minutes: 335
         env: { PYTHONPATH: "${{ github.workspace }}/rt/ygo-agent:${{ github.workspace }}/rt/ygo-agent/ygoenv", LD_LIBRARY_PATH: "${{ github.workspace }}/rt/lib" }
-        run: python code/node/gh_planner.py --run rt/run --minutes 325 --who gh-planner-${{ matrix.m }}
+        run: python code/node/gh_planner.py --run rt/run --minutes 325 --who gh-planner-${{ matrix.m }} --flex ${{ matrix.m == 1 && 1 || 0 }}
