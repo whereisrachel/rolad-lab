@@ -1,0 +1,34 @@
+name: ygo-planner
+# ROLAD AI cloud planners (Dec 4): GitHub machines run the AI's own planner around the clock with the newest model from the
+# hub store and upload its training targets there for whichever trainer is running (PC by day, cloud trainer by night).
+# A new round queues every 30 min, so a finished round is replaced right away. Code: branch ygoai; engine: ygoai-runtime.
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+concurrency: { group: ygo-planner, cancel-in-progress: false }
+permissions:
+  contents: read
+env:
+  HUB_URL: ${{ secrets.HUB_URL }}
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix: { m: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: ygoai, path: code }
+      - uses: actions/checkout@v4
+        with: { ref: ygoai-runtime, path: rtpkg }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: |
+          mkdir rt && tar -xzf rtpkg/ygoai-runtime.tar.gz -C rt
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q numpy optree dm-env gym gymnasium msgpack packaging
+      - timeout-minutes: 335
+        env: { PYTHONPATH: "${{ github.workspace }}/rt/ygo-agent:${{ github.workspace }}/rt/ygo-agent/ygoenv", LD_LIBRARY_PATH: "${{ github.workspace }}/rt/lib" }
+        run: python code/node/gh_planner.py --run rt/run --minutes 325 --who gh-planner-${{ matrix.m }}

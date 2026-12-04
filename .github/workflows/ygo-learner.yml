@@ -1,0 +1,40 @@
+name: ygo-learner
+# ROLAD AI cloud trainer (Dec 4). Every 20 min: if nobody holds the hub lease "learner" (the PC takes it whenever it trains),
+# one GitHub machine continues training the shared model from the newest save in the hub store, uploads every save, and hands
+# over cleanly (save + upload) when the PC comes back. Code: branch ygoai; engine/data: branch ygoai-runtime.
+on:
+  schedule:
+    - cron: '*/20 * * * *'
+  workflow_dispatch:
+concurrency: { group: ygo-learner, cancel-in-progress: false }
+permissions:
+  contents: read
+env:
+  HUB_URL: ${{ secrets.HUB_URL }}
+jobs:
+  learn:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - id: gate
+        run: |
+          H=$(curl -s -m 20 "$HUB_URL/ygo/lease?name=learner" || echo '{}')
+          echo "$H" | python3 -c "import sys,json,time;d=json.load(sys.stdin);busy=bool(d) and d.get('until',0)/1000>time.time();print('go='+('0' if busy else '1'))" >> "$GITHUB_OUTPUT"
+      - if: steps.gate.outputs.go == '1'
+        uses: actions/checkout@v4
+        with: { ref: ygoai, path: code }
+      - if: steps.gate.outputs.go == '1'
+        uses: actions/checkout@v4
+        with: { ref: ygoai-runtime, path: rtpkg }
+      - if: steps.gate.outputs.go == '1'
+        uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - if: steps.gate.outputs.go == '1'
+        run: |
+          mkdir rt && tar -xzf rtpkg/ygoai-runtime.tar.gz -C rt
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q numpy optree dm-env gym gymnasium msgpack packaging
+      - if: steps.gate.outputs.go == '1'
+        timeout-minutes: 335
+        env: { PYTHONPATH: "${{ github.workspace }}/rt/ygo-agent:${{ github.workspace }}/rt/ygo-agent/ygoenv", LD_LIBRARY_PATH: "${{ github.workspace }}/rt/lib" }
+        run: python code/node/gh_learner.py --run rt/run --minutes 325 --who gh-learner-${{ github.run_id }}
