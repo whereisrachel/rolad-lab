@@ -1,5 +1,5 @@
 name: ygoai-probe
-# Dec 4: checks that Actions run and what the hub sees (helper names / slots only; the hub address stays secret)
+# Dec 4: checks Actions and the hub's AI store (the hub address stays secret; only results are written to branch ygoai-status)
 on:
   push:
     branches: [ygoai-probe]
@@ -13,14 +13,11 @@ jobs:
       - env: { HUB_URL: "${{ secrets.HUB_URL }}", TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
         run: |
           mkdir out && cd out
-          S=$(curl -s -m 20 "$HUB_URL/status" || echo '{}')
-          echo "$S" | python3 -c "
-          import sys, json
-          try: d = json.load(sys.stdin)
-          except Exception: d = {}
-          keep = {k: v for k, v in d.items() if k in ('waiting', 'running', 'done', 'helpers', 'workers', 'slots', 'uptime', 'version')}
-          print(json.dumps({'hub_reachable': bool(d), 'keys': sorted(d.keys())[:40], 'summary': keep}, indent=1, default=str)[:6000])" > hub.json
-          echo "runner: $(nproc) cores, $(free -g | awk '/Mem/{print $2}') GB, $(uname -m), $(date -Is)" > runner.txt
+          { echo "whoami: $(curl -s -m 20 "$HUB_URL/ygo/whoami")"; echo "df: $(curl -s -m 20 "$HUB_URL/ygo/df")";
+            echo "lease: $(curl -s -m 20 "$HUB_URL/ygo/lease?name=learner")";
+            echo "files: $(curl -s -m 20 "$HUB_URL/ygo/list" | python3 -c "import sys,json;d=json.load(sys.stdin);print(len(d),'files',[ (x['name'],x['size']) for x in d[-8:]])" 2>&1)";
+            echo "log:"; curl -s -m 20 "$HUB_URL/ygo/log?n=60" | python3 -c "import sys,json;print('\n'.join(json.load(sys.stdin).get('lines',[])))" 2>&1; } > hub.txt
+          date -Is > when.txt
           git init -q . && git checkout -q -b ygoai-status && git add -A
           git -c user.name=rolad-lab -c user.email=noreply@github.com commit -qm "probe $(date -Is)"
           git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/ygoai-status
