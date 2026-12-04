@@ -3,7 +3,7 @@
 import os, sys, time, glob, subprocess, argparse, re
 sys.path.insert(0, os.path.dirname(__file__)); import hubc
 p = argparse.ArgumentParser(); p.add_argument('--run', required=True); p.add_argument('--minutes', type=float, default=330); p.add_argument('--who', default='gh-planner')
-p.add_argument('--parallel', type=int, default=4)
+p.add_argument('--parallel', type=int, default=4); p.add_argument('--flex', type=int, default=0, help='1 = this machine also becomes the cloud trainer whenever nobody holds the training lease (PC off)')
 a = p.parse_args(); T0 = time.time(); WHO = a.who
 RUN = os.path.abspath(a.run); CK = os.path.join(RUN, 'ck'); os.makedirs(os.path.join(CK, 'search'), exist_ok=True)
 cur = None
@@ -20,8 +20,12 @@ while not refresh_model():
     time.sleep(60)
 port = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'port')
 env = dict(os.environ); env.pop('HUB_URL', None)   # the planner itself never needs the hub
-w = subprocess.Popen([sys.executable, os.path.join(port, 'search_worker.py'), '--deck', os.path.join(RUN, 'decks'), '--code-list', os.path.join(RUN, 'code_list_ours.txt'),
-                      '--ckpt-dir', CK, '--device', 'cpu', '--parallel', str(a.parallel), '--seed', str((int(time.time() * 1000) + hash(WHO)) % 2**31)], cwd=RUN, env=env)
+def start_planner():
+    return subprocess.Popen([sys.executable, os.path.join(port, 'search_worker.py'), '--deck', os.path.join(RUN, 'decks'), '--code-list', os.path.join(RUN, 'code_list_ours.txt'),
+                             '--ckpt-dir', CK, '--device', 'cpu', '--parallel', str(a.parallel), '--seed', str((int(time.time() * 1000) + hash(WHO)) % 2**31)], cwd=RUN, env=env)
+w = start_planner(); last_lease_check = 0
+def lease_free():
+    h = hubc.holder('learner'); return not h or h.get('until', 0) / 1000 < time.time()
 sent = set(); n_up = 0; last_model = time.time(); last_log = time.time()
 def upload():
     global n_up
@@ -30,10 +34,24 @@ def upload():
         ts = re.sub(r'\D', '', os.path.basename(f))[:13]
         try: hubc.put(f'shard-{ts}-{WHO}.npz', f); sent.add(f); n_up += 1; os.remove(f)
         except Exception as e: print('upload failed', repr(e)[:120])
-while w.poll() is None and time.time() - T0 < a.minutes * 60:
+while time.time() - T0 < a.minutes * 60:
     time.sleep(20)
+    if w.poll() is not None: w = start_planner()   # planner crashed: restart it
     try:
         upload()
+        if a.flex and time.time() - last_lease_check > 120:
+            last_lease_check = time.time()
+            if lease_free() and a.minutes * 60 - (time.time() - T0) > 40 * 60:   # nobody trains (PC off): this machine trains until the PC is back
+                w.terminate()
+                try: w.wait(60)
+                except Exception: w.kill()
+                upload(); left = a.minutes - (time.time() - T0) / 60
+                for f in glob.glob(os.path.join(CK, 'gpu_*.pt')): os.remove(f)
+                hubc.log(WHO, 'nobody is training: this machine switches to cloud trainer')
+                subprocess.call([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gh_learner.py'), '--run', RUN, '--minutes', str(left - 3), '--who', WHO.replace('planner', 'learner')])
+                for f in glob.glob(os.path.join(CK, 'gpu_*.pt')): os.remove(f)
+                sent.update(glob.glob(os.path.join(CK, 'search', 'shard_*.npz')))   # the trainer's downloaded shards are not ours to upload
+                cur = None; refresh_model(); w = start_planner()
         if time.time() - last_model > 900: last_model = time.time(); refresh_model()
         if time.time() - last_log > 3600:
             last_log = time.time(); hubc.log(WHO, f'{n_up} shards uploaded so far, model {cur}')
