@@ -31,10 +31,10 @@ cmd = [sys.executable, os.path.join(port, 'train.py'), '--deck', os.path.join(RU
        '--max-minutes', str(max(10, a.minutes - (time.time() - T0) / 60 - 10))]
 tr = subprocess.Popen(cmd, cwd=RUN)
 uploaded = set(glob.glob(os.path.join(CK, 'gpu_*.pt'))); last_shards = time.time(); last_log = 0; handed = False
-def upload_new():
+def upload_new(final=False):
     for f in sorted(glob.glob(os.path.join(CK, 'gpu_*.pt')), key=os.path.getmtime):
         if f in uploaded: continue
-        if time.time() - os.path.getmtime(f) < 20: continue
+        if not final and time.time() - os.path.getmtime(f) < 20: continue   # still being written (the trainer is running)
         import torch; ck = torch.load(f, map_location='cpu', weights_only=False); st = int(ck.get('global_step', 0))
         nm = f'ck-{st:012d}-gh-{int(time.time())}.pt'; hubc.put(nm, f)
         mf = f + '.model'; torch.save({'model': ck['model'], 'global_step': st}, mf); hubc.put(f'model-{st:012d}-gh.pt', mf); os.remove(mf)
@@ -58,6 +58,6 @@ while tr.poll() is None:
             if ln: hubc.log(WHO, ln[0][20:200])
     except Exception as e:
         print('sync error', repr(e)[:200])
-time.sleep(5); upload_new()
+time.sleep(2); upload_new(final=True)   # the trainer has exited, so its last save is complete: upload it for the PC
 hubc.log(WHO, f'cloud trainer finished (exit {tr.returncode})' + (' - handed over' if handed else ''))
 if not handed: hubc.release(a.lease, WHO)
