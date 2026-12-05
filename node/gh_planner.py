@@ -22,7 +22,16 @@ port = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 env = dict(os.environ); env.pop('HUB_URL', None)   # the planner itself never needs the hub
 def start_planner():
     return subprocess.Popen([sys.executable, os.path.join(port, 'search_worker.py'), '--deck', os.path.join(RUN, 'decks'), '--code-list', os.path.join(RUN, 'code_list_ours.txt'),
-                             '--ckpt-dir', CK, '--device', 'cpu', '--parallel', str(a.parallel), '--seed', str((int(time.time() * 1000) + hash(WHO)) % 2**31)], cwd=RUN, env=env)
+                             '--ckpt-dir', CK, '--device', 'cpu', '--parallel', str(a.parallel), '--seed', str((int(time.time() * 1000) + hash(WHO)) % 2**31)], cwd=RUN, env=env, start_new_session=True)
+def stop_planner(p):
+    """stop the planner and its worker process (the whole process group), so a trainer on this machine gets every core"""
+    import signal
+    for sg, wait in ((signal.SIGTERM, 60), (signal.SIGKILL, 10)):
+        try: os.killpg(p.pid, sg)
+        except Exception: pass
+        try: p.wait(wait); time.sleep(2); break
+        except Exception: pass
+    subprocess.call(['pkill', '-9', '-f', 'search_worker.py'])   # belt and braces: nothing may keep planning next to the trainer
 w = start_planner(); last_lease_check = 0
 def lease_free():
     h = hubc.holder('learner'); return not h or h.get('until', 0) / 1000 < time.time()
@@ -42,9 +51,7 @@ while time.time() - T0 < a.minutes * 60:
         if a.flex and time.time() - last_lease_check > 120:
             last_lease_check = time.time()
             if lease_free() and a.minutes * 60 - (time.time() - T0) > 40 * 60:   # nobody trains (PC off): this machine trains until the PC is back
-                w.terminate()
-                try: w.wait(60)
-                except Exception: w.kill()
+                stop_planner(w)
                 upload(); left = a.minutes - (time.time() - T0) / 60
                 for f in glob.glob(os.path.join(CK, 'gpu_*.pt')): os.remove(f)
                 hubc.log(WHO, 'nobody is training: this machine switches to cloud trainer')
@@ -57,7 +64,5 @@ while time.time() - T0 < a.minutes * 60:
             last_log = time.time(); hubc.log(WHO, f'{n_up} shards uploaded so far, model {cur}')
     except Exception as e:
         print('sync error', repr(e)[:200])
-w.terminate()
-try: w.wait(60)
-except Exception: w.kill()
+stop_planner(w)
 upload(); hubc.log(WHO, f'planner finished: {n_up} shards uploaded, model {cur}')

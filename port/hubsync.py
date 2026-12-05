@@ -99,7 +99,7 @@ def loop(ckpt_dir, parent):
                 c = torch.load(f, map_location='cpu', weights_only=False); step = int(c.get('global_step', local_step(f)))
                 mf = os.path.join(ck, 'upload.model.tmp'); torch.save({'model': c['model'], 'global_step': step}, mf); del c
                 h.put(f'model-{step:012d}-pc.pt', mf); os.remove(mf)
-                if n_saves % 2 == 1: h.put(f'ck-{step:012d}-pc-{int(time.time())}.pt', f)
+                h.put(f'ck-{step:012d}-pc-{int(time.time())}.pt', f)   # every save, so a night trainer never starts from an older one
                 prune(h)
             if time.time() - last_push > 120:
                 last_push = time.time()

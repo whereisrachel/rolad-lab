@@ -10,7 +10,15 @@ if os.environ.get('SW_CHILD') != '1':
     import subprocess
     _ck = sys.argv[sys.argv.index('--ckpt-dir') + 1] if '--ckpt-dir' in sys.argv else '.'
     _t0 = time.time()
-    _rc = subprocess.call([sys.executable, '-u', os.path.abspath(__file__)] + sys.argv[1:], env=dict(os.environ, SW_CHILD='1'))
+    _p = subprocess.Popen([sys.executable, '-u', os.path.abspath(__file__)] + sys.argv[1:], env=dict(os.environ, SW_CHILD='1'))
+    import signal
+    def _fwd(*_):   # stopping the supervisor also stops the real worker (it was left running before)
+        try: _p.terminate()
+        except Exception: pass
+    for _sg in (signal.SIGTERM, signal.SIGINT):
+        try: signal.signal(_sg, _fwd)
+        except Exception: pass
+    _rc = _p.wait()
     if _rc != 0:
         with open(os.path.join(os.path.abspath(_ck), 'search-worker-crash.log'), 'a') as _f:
             _f.write(time.strftime('%Y-%m-%d %H:%M:%S') + f' worker process ended with exit code {_rc} (0x{_rc & 0xFFFFFFFF:08X}) after {time.time() - _t0:.0f}s\n')
