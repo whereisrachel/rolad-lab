@@ -1,0 +1,21 @@
+checked 2026-12-05 11:47 UTC
+lease: ('gh-learner-1', 20, 'min left')
+disk free GB: 42.8 | files: 1650
+newest ck: ck-000114182144-gh-1796468443.pt 47 min old
+newest model: model-000114182144-gh.pt 47 min old
+shards stored: 1640 | last hour: 178 {'gh-planner-1': 4, 'gh-planner-10': 21, 'gh-planner-2': 19, 'gh-planner-3': 19, 'gh-planner-4': 22, 'gh-planner-5': 18, 'gh-planner-6': 21, 'gh-planner-7': 19, 'gh-planner-8': 17, 'gh-planner-9': 18}
+log:
+  2026-12-05T11:12:26Z gh-planner-5: planner finished: 99 shards uploaded, model model-000114182144-gh.pt
+  2026-12-05T11:12:27Z gh-planner-1: planner finished: 4 shards uploaded, model model-000114182144-gh.pt
+  2026-12-05T11:12:31Z gh-planner-2: planner finished: 122 shards uploaded, model model-000114182144-gh.pt
+  2026-12-05T11:12:32Z gh-planner-8: planner finished: 114 shards uploaded, model model-000114182144-gh.pt
+  2026-12-05T11:12:34Z gh-planner-10: planner finished: 117 shards uploaded, model model-000114182144-gh.pt
+  2026-12-05T11:12:36Z gh-planner-4: planner finished: 92 shards uploaded, model model-000114182144-gh.pt
+  2026-12-05T11:12:37Z gh-planner-6: planner finished: 100 shards uploaded, model model-000114182144-gh.pt
+  2026-12-05T11:12:42Z gh-planner-9: planner finished: 109 shards uploaded, model model-000114182144-gh.pt
+  2026-12-05T11:12:43Z gh-planner-3: planner finished: 97 shards uploaded, model model-000114182144-gh.pt
+  2026-12-05T11:13:54Z gh-planner-1: nobody is training: this machine switches to cloud trainer
+  2026-12-05T11:15:01Z gh-learner-1: cloud trainer started from ck-000114182144-gh-1796468443.pt (114.2M moves), 150 planner shards
+  2026-12-05T11:36:08Z oracle-rolad-lab: specs: arch aarch64, 2 cores (Neoverse-N1), RAM 11925 MB, avail 11152 MB, disk free 40G, Ubuntu 24.04.5 LTS, python 3.12.3, load 0.10 0.11 0.09
+  2026-12-05T11:36:08Z oracle-rolad-lab: busiest: node 0.3%; node 0.3%; gomon 0.0%; kworker/0:1+events 0.0%; 
+  2026-12-05T11:45:52Z gh-learner-1: global_step=114,366,464 SPS=109 games=858 avg_len=212 loss=-0.0296 pg=-0.0422 v=0.0360 ent=0.781 kl=0.0018 skipped_updates=0 lr=4.00e-04 play=12.2s learn=46.7s sil_buf=60000 sil_ad
