@@ -1,0 +1,59 @@
+name: ygo-demos
+# ROLAD AI demonstrations (Dec 6): the old lab's engine-tested turn-1 lines, replayed inside the AI's engine.
+# align (run once, by hand): 8 machines work out the engine moves for all 6,185 lines and upload them to the hub.
+# record (every 4 h, and by hand): replay a random sample with the newest model and upload demo shards for the trainers.
+# Code: branch ygoai (demo/, node/gh_demos.py); engine: ygoai-runtime; lab lines: ygoai-demos.
+on:
+  schedule:
+    - cron: '41 */4 * * *'
+  workflow_dispatch:
+    inputs:
+      mode: { description: 'align or record', default: 'record' }
+permissions:
+  contents: read
+env:
+  HUB_URL: ${{ secrets.HUB_URL }}
+jobs:
+  align:
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'align'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix: { s: [0, 1, 2, 3, 4, 5, 6, 7] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: ygoai, path: code }
+      - uses: actions/checkout@v4
+        with: { ref: ygoai-runtime, path: rtpkg }
+      - uses: actions/checkout@v4
+        with: { ref: ygoai-demos, path: dpkg }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: |
+          mkdir rt && tar -xzf rtpkg/ygoai-runtime.tar.gz -C rt
+          mkdir dd && tar -xzf dpkg/lablines.tar.gz -C dd
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q numpy optree dm-env gym gymnasium msgpack packaging
+      - env: { PYTHONPATH: "${{ github.workspace }}/rt/ygo-agent:${{ github.workspace }}/rt/ygo-agent/ygoenv", LD_LIBRARY_PATH: "${{ github.workspace }}/rt/lib" }
+        run: python code/node/gh_demos.py align --rt rt --data dd --slice ${{ matrix.s }} --of 8 --who gh-demos-align-${{ matrix.s }}
+  record:
+    if: github.event_name == 'schedule' || inputs.mode == 'record'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: ygoai, path: code }
+      - uses: actions/checkout@v4
+        with: { ref: ygoai-runtime, path: rtpkg }
+      - uses: actions/checkout@v4
+        with: { ref: ygoai-demos, path: dpkg }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: |
+          mkdir rt && tar -xzf rtpkg/ygoai-runtime.tar.gz -C rt
+          mkdir dd && tar -xzf dpkg/lablines.tar.gz -C dd
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q numpy optree dm-env gym gymnasium msgpack packaging
+      - env: { PYTHONPATH: "${{ github.workspace }}/rt/ygo-agent:${{ github.workspace }}/rt/ygo-agent/ygoenv", LD_LIBRARY_PATH: "${{ github.workspace }}/rt/lib" }
+        run: python code/node/gh_demos.py record --rt rt --data dd --who gh-demos
