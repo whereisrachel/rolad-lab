@@ -323,7 +323,7 @@ def solve(rec):
                 if a.debug:
                     j0 = window[0] if window else 0
                     print('  no match at lab step', j0, steps[j0]['label'][:60], '| draws', len(draw_at), 'forced' if forced else '', '| window', [steps[j]['label'][:25] for j in window][:4], '| options:', [(o_['code'], o_['msg'], o_['act'], o_['loc'], o_['seq'], o_['place']) for o_ in ops][:6])
-                end = 'no match'; break
+                end = 'no match: ' + (steps[window[0]]['label'][:90] if window else '?'); break
             seen = set(); uniq = []
             for j, i in cands:
                 sig = (j, tuple(sorted((k, v) for k, v in ops[i].items() if k != 'seq' or ops[i]['loc'] in (3, 4))))
