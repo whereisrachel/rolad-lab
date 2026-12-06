@@ -46,7 +46,7 @@ p.add_argument('--rollback-below', type=float, default=0.40, help='if newest sco
 p.add_argument('--self-update', type=int, default=1, help='1 = when train.py changes on disk: save, then exit (code 3) so the launcher restarts the new version')
 p.add_argument('--torch-threads', type=int, default=0, help='processor threads for learning (0 = all but 2)')
 p.add_argument('--cloud-sync', type=int, default=1, help='1 = share the model with the cloud trainer/planners through the lab hub (data\\hub.json); 0 = off')
-p.add_argument('--max-options', type=int, default=24); p.add_argument('--n-history-actions', type=int, default=32)
+p.add_argument('--max-options', type=int, default=48); p.add_argument('--n-history-actions', type=int, default=32)   # Dec 6: options cap was 24, which hid options 25+ (~1% of decisions, up to 47)
 args = p.parse_args()
 CFG = dict(gamma=args.gamma, gae_lambda=args.gae_lambda, upgo=not args.no_upgo, clip_coef=args.clip_coef, dual_clip_coef=args.dual_clip_coef,
            vloss_clip=args.vloss_clip, ent_coef=args.ent_coef, vf_coef=args.vf_coef)
@@ -339,6 +339,9 @@ class BCBuffer:
             self.seen.add(f)
             try:
                 with np.load(f) as zf: z = {k: zf[k] for k in list(OBS_KEYS) + ['mem', 'act']}   # read each array once (zf[k] re-reads the file every time)
+                A = args.max_options; na = z['actions_'].shape[1]   # shards from engines with a different option cap: pad (empty options) or cut
+                if na < A: z['actions_'] = np.concatenate([z['actions_'], np.zeros((len(z['actions_']), A - na) + z['actions_'].shape[2:], z['actions_'].dtype)], 1)
+                elif na > A: z['actions_'] = z['actions_'][:, :A]
                 if self.data is None:
                     self.data = {k: np.zeros((self.cap,) + z[k].shape[1:], z[k].dtype) for k in OBS_KEYS}
                     self.mem = np.zeros((self.cap, z['mem'].shape[1]), np.float32); self.act = np.zeros(self.cap, np.int64)

@@ -134,7 +134,7 @@ def get_env(opp, seat, slot):
     d1, d2 = (a.focus_deck, opp) if seat == 0 else (opp, a.focus_deck)
     while len(lst) <= slot:
         lst.append(ygoenv.make(task_id='YGOPro-v1', env_type='gymnasium', num_envs=1, num_threads=1, seed=len(lst) + 1, deck1=d1, deck2=d2,
-                               max_options=24, n_history_actions=32, play_mode='self', async_reset=False, greedy_reward=False, timeout=600, oppo_info=False, player=-1))
+                               max_options=48, n_history_actions=32, play_mode='self', async_reset=False, greedy_reward=False, timeout=600, oppo_info=False, player=-1))
     return lst[slot]
 
 
