@@ -32,6 +32,7 @@ import numpy as np, torch
 torch.backends.cudnn.enabled = False
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from model import RNNAgent
+import engine_update; engine_update.apply()   # a fixed engine waiting in win\engine-update goes in before the import
 import ygoenv
 from ygoenv.ygopro import ygopro_ygoenv as YCORE
 from ygoai.utils import init_ygopro

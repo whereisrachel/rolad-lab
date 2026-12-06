@@ -59,6 +59,7 @@ torch.manual_seed(args.seed); np.random.seed(args.seed)
 if dev.type == 'cpu':
     torch.set_num_threads(args.torch_threads or max(1, (os.cpu_count() or 2) - 2))
 
+import engine_update; engine_update.apply()   # a fixed engine waiting in win\engine-update goes in before the import
 import ygoenv
 from ygoai.utils import init_ygopro
 
