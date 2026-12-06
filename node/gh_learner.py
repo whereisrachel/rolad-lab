@@ -23,7 +23,8 @@ def pull_shards(n=150):
     loc = sorted(glob.glob(os.path.join(CK, 'search', 'shard_*.npz')), key=os.path.getmtime)
     for f in loc[:-400]: os.remove(f)
 pull_shards()
-hubc.log(WHO, f'cloud trainer started from {name} ({step / 1e6:.1f}M moves), {len(have)} planner shards')
+cpu = next((l.split(':', 1)[1].strip() for l in open('/proc/cpuinfo') if l.startswith('model name')), '?')
+hubc.log(WHO, f'cloud trainer started from {name} ({step / 1e6:.1f}M moves), {len(have)} planner shards, {os.cpu_count()} x {cpu}')
 port = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'port')
 cmd = [sys.executable, os.path.join(port, 'train.py'), '--deck', os.path.join(RUN, 'decks'), '--code-list', os.path.join(RUN, 'code_list_ours.txt'), '--ckpt-dir', CK,
        '--resume', '--device', 'cpu', '--num-envs', str(a.envs), '--num-steps', '128', '--num-minibatches', '16', '--focus-deck', 'final-br', '--ent-coef', '0.03',
