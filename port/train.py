@@ -39,6 +39,8 @@ p.add_argument('--sil-coef', type=float, default=0.0, help='self-imitation: lear
 p.add_argument('--sil-batches', type=int, default=4); p.add_argument('--sil-buffer', type=int, default=60000)
 p.add_argument('--bc-coef', type=float, default=0.0, help='learn from the self-search worker (search_worker.py) choices (0 = off)')
 p.add_argument('--bc-batches', type=int, default=4); p.add_argument('--bc-buffer', type=int, default=50000)
+p.add_argument('--demo-coef', type=float, default=0.5, help='learn from demonstrations: the lab\'s engine-tested turn-1 lines replayed in this engine (ckpt-dir/demos, synced from the hub); 0 = off')
+p.add_argument('--demo-batches', type=int, default=1); p.add_argument('--demo-buffer', type=int, default=60000)
 p.add_argument('--hide-card-ids', action='store_true', help='zero card ids in cards_ (behaviour of the original engine)')
 p.add_argument('--adaptive-lr', type=int, default=1, help='1 = raise/lower the learning rate by itself to keep each update near --target-kl (standard KL-adaptive PPO)')
 p.add_argument('--target-kl', type=float, default=0.005); p.add_argument('--lr-min', type=float, default=2e-5); p.add_argument('--lr-max', type=float, default=4e-4)
@@ -336,15 +338,16 @@ SHARD_MIN_MS = 1796575800000   # 2026-12-06 16:50 UTC
 
 
 def shard_ms(f):
-    m = re.match(r'shard_(\d{13})', os.path.basename(f))
+    m = re.match(r'(?:shard|demo)_(\d{13})', os.path.basename(f))
     return int(m.group(1)) if m else 0
 
 
 class BCBuffer:
-    def __init__(self, cap, folder):
-        self.cap = cap; self.folder = folder; self.seen = set(); self.n = 0; self.pos = 0; self.data = None
+    def __init__(self, cap, folder, pattern='shard_*.npz', min_ms=None):
+        self.cap = cap; self.folder = folder; self.pattern = pattern; self.min_ms = SHARD_MIN_MS if min_ms is None else min_ms
+        self.seen = set(); self.n = 0; self.pos = 0; self.data = None
     def refresh(self):
-        new = [f for f in sorted(glob.glob(os.path.join(self.folder, 'shard_*.npz'))) if f not in self.seen and shard_ms(f) >= SHARD_MIN_MS]
+        new = [f for f in sorted(glob.glob(os.path.join(self.folder, self.pattern))) if f not in self.seen and shard_ms(f) >= self.min_ms]
         for f in new[-50:]:
             self.seen.add(f)
             try:
@@ -371,26 +374,32 @@ class BCBuffer:
 
 bcb = BCBuffer(args.bc_buffer, os.path.join(args.ckpt_dir, 'search')) if args.bc_coef > 0 else None
 bc_stats = []
+# demonstrations: the old lab's engine-tested turn-1 lines replayed in this engine (made in the cloud with a recent model, so
+# each example carries that model's memory). A separate, capped stream next to self-play: it nudges, it does not dictate.
+dmb = BCBuffer(args.demo_buffer, os.path.join(args.ckpt_dir, 'demos'), 'demo_*.npz', 0) if args.demo_coef > 0 else None
+demo_stats = []
 
 
-def bc_update():
-    if bcb is None: return
-    bcb.refresh()
-    if bcb.n < 512: return
+def bc_update(buf=None, coef=None, batches=None, stats=None):
+    buf = bcb if buf is None else buf; coef = args.bc_coef if coef is None else coef
+    batches = args.bc_batches if batches is None else batches; stats = bc_stats if stats is None else stats
+    if buf is None: return
+    buf.refresh()
+    if buf.n < 512: return
     model.train()
-    for _ in range(args.bc_batches):
-        o, mem, a = bcb.sample(512)
+    for _ in range(batches):
+        o, mem, a = buf.sample(512)
         fa, fs, mask, _ = model.encoder(o)
         _, h = model.lstm(mem, fs)
         logits = model.actor(h, fa, mask).float()
         logp = F.log_softmax(logits, -1).gather(1, a[:, None])[:, 0]
-        loss = -args.bc_coef * logp.mean()
+        loss = -coef * logp.mean()
         opt.zero_grad(set_to_none=True)
         if not torch.isfinite(loss): continue
         loss.backward()
         gn = torch.nn.utils.clip_grad_norm_(model.parameters(), args.max_grad_norm)
         if not torch.isfinite(gn): opt.zero_grad(set_to_none=True); continue
-        opt.step(); bc_stats.append([loss.item(), float(logp.exp().mean())])
+        opt.step(); stats.append([loss.item(), float(logp.exp().mean())])
 
 # ---------- main loop ----------
 main_player = np.concatenate([np.zeros(N // 2, np.int64), np.ones(N - N // 2, np.int64)]); np.random.shuffle(main_player)
@@ -473,6 +482,7 @@ while global_step < args.total_steps:
             upd.append([loss.item(), pg_l.item(), v_l.item(), e_l.item(), kl.item()])
     sil_update()
     bc_update()
+    if dmb is not None: bc_update(dmb, args.demo_coef, args.demo_batches, demo_stats)
     t_learn = time.time() - t1
     if upd: stats.append(np.mean(upd, 0))
     if args.adaptive_lr and upd:   # KL-adaptive learning rate: small steps -> bigger rate, too-big steps -> smaller rate
@@ -486,7 +496,7 @@ while global_step < args.total_steps:
         sps = int((update * N * T) / el)
         log(f'global_step={global_step:,} SPS={sps} games={n_games} avg_len={np.mean(done_lens[-500:]) if done_lens else 0:.0f} '
             f'loss={s[0]:.4f} pg={s[1]:.4f} v={s[2]:.4f} ent={s[3]:.3f} kl={s[4]:.4f} skipped_updates={skipped} '
-            f'lr={cur_lr:.2e} play={t_roll:.1f}s learn={t_learn:.1f}s' + (f' sil_buf={sil.n} sil_adv={np.mean([x[1] for x in sil_stats[-50:]]) if sil_stats else 0:.3f}' if sil is not None else '') + (f' search_buf={bcb.n} search_match={np.mean([x[1] for x in bc_stats[-50:]]) if bc_stats else 0:.3f}' if bcb is not None else ''))
+            f'lr={cur_lr:.2e} play={t_roll:.1f}s learn={t_learn:.1f}s' + (f' sil_buf={sil.n} sil_adv={np.mean([x[1] for x in sil_stats[-50:]]) if sil_stats else 0:.3f}' if sil is not None else '') + (f' search_buf={bcb.n} search_match={np.mean([x[1] for x in bc_stats[-50:]]) if bc_stats else 0:.3f}' if bcb is not None else '') + (f' demo_buf={dmb.n} demo_match={np.mean([x[1] for x in demo_stats[-50:]]) if demo_stats else 0:.3f}' if dmb is not None else ''))
     if global_step - last_save >= args.save_every:
         save(); last_save = global_step
     if args.eval_every and global_step - last_eval >= args.eval_every:

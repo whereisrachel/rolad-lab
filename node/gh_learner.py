@@ -22,6 +22,14 @@ def pull_shards(n=150):
         except Exception: pass
     loc = sorted(glob.glob(os.path.join(CK, 'search', 'shard_*.npz')), key=os.path.getmtime)
     for f in loc[:-400]: os.remove(f)
+    # demonstrations (the lab's tested lines replayed in this engine): newest 40 from the hub
+    dd = os.path.join(CK, 'demos'); os.makedirs(dd, exist_ok=True)
+    for x in hubc.ls('demo-')[-40:]:
+        fp = os.path.join(dd, 'demo_' + x['name'][5:])
+        if not os.path.exists(fp):
+            try: hubc.get(x['name'], fp)
+            except Exception: pass
+    for f in sorted(glob.glob(os.path.join(dd, 'demo_*.npz')))[:-60]: os.remove(f)
 pull_shards()
 cpu = next((l.split(':', 1)[1].strip() for l in open('/proc/cpuinfo') if l.startswith('model name')), '?')
 hubc.log(WHO, f'cloud trainer started from {name} ({step / 1e6:.1f}M moves), {len(have)} planner shards, {os.cpu_count()} x {cpu}')

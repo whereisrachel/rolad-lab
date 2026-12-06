@@ -114,6 +114,14 @@ def loop(ckpt_dir, parent):
                     if loc not in mine:
                         fp = os.path.join(ck, 'search', loc); h.get(x['name'], fp); sent.add(fp)
                     have.add(x['name'])
+                # demonstrations (lab lines replayed in this engine), made in the cloud every few hours: keep the newest 60
+                dd = os.path.join(ck, 'demos'); os.makedirs(dd, exist_ok=True); mine = {os.path.basename(f) for f in glob.glob(os.path.join(dd, 'demo_*.npz'))}
+                for x in h.ls('demo-')[-40:]:
+                    loc = 'demo_' + x['name'][5:]
+                    if loc not in mine: h.get(x['name'], os.path.join(dd, loc))
+                for f in sorted(glob.glob(os.path.join(dd, 'demo_*.npz')))[:-60]:
+                    try: os.remove(f)
+                    except OSError: pass
         except Exception:
             pass
         time.sleep(20)
