@@ -23,6 +23,7 @@ p.add_argument('--max-replays', type=int, default=200)
 p.add_argument('--out', default='/tmp/demo/aligned.jsonl')
 p.add_argument('--debug', type=int, default=0)
 a, _unknown = p.parse_known_args()
+a.run, a.lines, a.edo_cdb, a.ygo_cdb, a.out = (os.path.abspath(x) for x in (a.run, a.lines, a.edo_cdb, a.ygo_cdb, a.out))
 
 os.chdir(a.run)
 init_ygopro('YGOPro-v1', 'english', os.path.join(a.run, 'decks'), os.path.join(a.run, 'code_list_ours.txt'))
