@@ -26,12 +26,19 @@ def apply(log=print):
         # check the new engine loads in a separate process before anything relies on it; otherwise put the old one back
         chk = subprocess.run([sys.executable, '-c', 'import ygoenv.ygopro.ygopro_ygoenv as m; assert hasattr(m, "set_forced_hand")'],
                              capture_output=True, timeout=300)
+        bc = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bugcheck.py')
+        if chk.returncode == 0 and os.path.exists(bc):   # Dec 6: the new engine must also pass the bug check's fixed games
+            bcr = subprocess.run([sys.executable, bc, '--run', os.path.join(y, 'win', 'run'), '--mode', 'quick', '--hub'],
+                                 capture_output=True, timeout=900, cwd=os.path.join(y, 'win', 'run'))
+            log('engine update bug check:', bcr.stdout.decode(errors='replace').strip()[-800:])
+            if bcr.returncode not in (0, 1): chk = bcr   # the new engine crashed during the check: put the old one back
+            # a FAIL result (exit 1) keeps the new engine: it is reported (posted to the hub log) for a fix
         if chk.returncode != 0:
             os.rename(dst, dst + '.bad-%d' % int(time.time()))
             if os.path.exists(old): os.rename(old, dst)
             os.makedirs(os.path.join(os.path.dirname(upd), 'failed'), exist_ok=True)
             os.replace(upd, os.path.join(os.path.dirname(upd), 'failed', NAME))
-            log('engine update FAILED its load check - old engine kept:', chk.stderr.decode(errors='replace')[-300:])
+            log('engine update FAILED its checks - old engine kept:', (chk.stdout + chk.stderr).decode(errors='replace')[-600:])
             return False
         try: os.remove(upd)
         except OSError: pass

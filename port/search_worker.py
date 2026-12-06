@@ -134,7 +134,7 @@ def get_env(opp, seat, slot):
     d1, d2 = (a.focus_deck, opp) if seat == 0 else (opp, a.focus_deck)
     while len(lst) <= slot:
         lst.append(ygoenv.make(task_id='YGOPro-v1', env_type='gymnasium', num_envs=1, num_threads=1, seed=len(lst) + 1, deck1=d1, deck2=d2,
-                               max_options=48, n_history_actions=32, play_mode='self', async_reset=False, greedy_reward=False, timeout=600, oppo_info=False, player=-1))
+                               max_options=128, n_history_actions=32, play_mode='self', async_reset=False, greedy_reward=False, timeout=600, oppo_info=False, player=-1))
     return lst[slot]
 
 
@@ -314,7 +314,7 @@ while games_done < a.max_games:
         for f in sorted(glob.glob(os.path.join(out_dir, 'shard_*.npz')))[:-a.keep_shards]:
             try: os.remove(f)
             except OSError: pass
-        log(f'{games_done} games planned | {dec_tot} decisions, planning changed {100 * ch_tot / max(dec_tot, 1):.0f}% | whole-turn tries: a sampled try beat the top-move try in {traj_sampled_won}/{traj_games} | {(time.time() - t0) / games_done:.1f}s per game | model {mname}')
+        log(f'{games_done} games planned | {dec_tot} decisions, planning changed {100 * ch_tot / max(dec_tot, 1):.0f}% | whole-turn tries: a sampled try beat the top-move try in {traj_sampled_won}/{traj_games} | {(time.time() - t0) / games_done:.1f}s per game | model {mname}' + (f' | engine errors {YCORE.engine_errors()} (last: {YCORE.last_engine_error()})' if hasattr(YCORE, 'engine_errors') and YCORE.engine_errors() else ''))
         shard = []
     if os.path.getmtime(os.path.abspath(__file__)) != MY_MTIME:   # code updated: exit so the launcher restarts the new version
         log('search_worker.py changed on disk - restarting'); sys.exit(0)

@@ -57,7 +57,7 @@ DECK_CANON = {canon(c) for c in deck_main} | {canon(c) for c in CODES}
 
 def env_make():
     return ygoenv.make(task_id='YGOPro-v1', env_type='gymnasium', num_envs=1, num_threads=1, seed=1, deck1=a.deck, deck2=a.opp,
-                       max_options=48, n_history_actions=32, play_mode='self', async_reset=False, greedy_reward=False, timeout=600, oppo_info=False, player=-1)
+                       max_options=128, n_history_actions=32, play_mode='self', async_reset=False, greedy_reward=False, timeout=600, oppo_info=False, player=-1)
 ENV = env_make()
 
 LOCS = {'Deck': (1, None), 'hand': (2, None), 'GY': (5, None), 'banishment': (6, None), 'Extra Deck': (7, None),

@@ -236,7 +236,10 @@ class Encoder(nn.Module):
         hf = self.action_encoder(xh[:, :, 3:12]) + [self.h_id_fc(self.embed_id(xh[..., 1:3])), self.h_turn(xh[:, :, 12]), self.h_phase(xh[:, :, 13])]
         hf = self.h_fc(self.h_ln(torch.cat(hf, -1)))
         f_g_h = self.h_ln2(self.h_layer(hf, h_mask)[:, 0])
-        xa = x_actions.long()
+        # only as many option slots as the longest decision in this batch (the cap is 128, most decisions have under 30):
+        # padded slots are masked anyway, so this changes no result, only the work done
+        na = int((x_actions[:, :, 3] != 0).sum(1).max().clamp(min=1))
+        xa = x_actions[:, :na].long()
         f_cards2 = torch.cat([self.na_card_embed.expand(B, 1, c), f[:, 1:]], 1)
         f_a_cards = f_cards2[torch.arange(B, device=xa.device)[:, None], xa[..., 0]]
         af = self.action_encoder(xa[..., 3:]) + [self.a_id_fc(self.embed_id(xa[..., 1:3]))]

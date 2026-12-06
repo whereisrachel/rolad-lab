@@ -48,7 +48,7 @@ p.add_argument('--rollback-below', type=float, default=0.40, help='if newest sco
 p.add_argument('--self-update', type=int, default=1, help='1 = when train.py changes on disk: save, then exit (code 3) so the launcher restarts the new version')
 p.add_argument('--torch-threads', type=int, default=0, help='processor threads for learning (0 = all but 2)')
 p.add_argument('--cloud-sync', type=int, default=1, help='1 = share the model with the cloud trainer/planners through the lab hub (data\\hub.json); 0 = off')
-p.add_argument('--max-options', type=int, default=48); p.add_argument('--n-history-actions', type=int, default=32)   # Dec 6: options cap was 24, which hid options 25+ (~1% of decisions, up to 47)
+p.add_argument('--max-options', type=int, default=128); p.add_argument('--n-history-actions', type=int, default=32)   # Dec 6: cap was 24, which hid options 25+; up to 79 seen (declaring a card name); the model only computes the slots in use
 args = p.parse_args()
 CFG = dict(gamma=args.gamma, gae_lambda=args.gae_lambda, upgo=not args.no_upgo, clip_coef=args.clip_coef, dual_clip_coef=args.dual_clip_coef,
            vloss_clip=args.vloss_clip, ent_coef=args.ent_coef, vf_coef=args.vf_coef)
@@ -372,6 +372,50 @@ class BCBuffer:
         return o, (mem[:, :H].contiguous(), mem[:, H:].contiguous()), torch.from_numpy(self.act[idx]).to(dev)
 
 
+# Dec 6: games ended by an engine error (they used to abort the whole process) and the 3-hourly bug check
+try:
+    from ygoenv.ygopro import ygopro_ygoenv as _YC
+except Exception:
+    _YC = None
+_last_err = [0]
+
+
+def engine_err_note():
+    if _YC is None or not hasattr(_YC, 'engine_errors'): return ''
+    n = int(_YC.engine_errors())
+    if n != _last_err[0]:
+        log(f'ENGINE ERROR (game ended, {n} so far): {_YC.last_engine_error()}'); _last_err[0] = n
+    return f' engine_err={n}'
+
+
+BUGCHECK = dict(proc=None, last=0.0)
+
+
+def bugcheck_tick():
+    """every 3 h (and at start): run bugcheck.py --mode quick in the background on this machine's engine, newest model and
+    newest recorded examples; it writes ckpt/bugcheck.log and posts its PASS/FAIL line to the hub log"""
+    if BUGCHECK['proc'] is not None and BUGCHECK['proc'].poll() is None: return
+    if time.time() - BUGCHECK['last'] < 3 * 3600: return
+    BUGCHECK['last'] = time.time()
+    try:
+        import subprocess
+        here = os.path.dirname(os.path.abspath(__file__))
+        run = os.path.dirname(os.path.abspath(args.deck))
+        models = sorted(glob.glob(os.path.join(args.ckpt_dir, 'gpu_*.pt')), key=os.path.getmtime)
+        shards = sorted(glob.glob(os.path.join(args.ckpt_dir, 'search', 'shard_*.npz')), key=os.path.getmtime)[-8:]
+        shards += sorted(glob.glob(os.path.join(args.ckpt_dir, 'demos', 'demo_*.npz')), key=os.path.getmtime)[-2:]
+        shards = [f for f in shards if shard_ms(f) >= SHARD_MIN_MS or os.path.basename(f).startswith('demo_')]
+        cmd = [sys.executable, os.path.join(here, 'bugcheck.py'), '--run', run, '--mode', 'quick', '--who', 'pc' if os.name == 'nt' else 'gh',
+               '--hub', '--report', os.path.join(args.ckpt_dir, 'bugcheck.json'), '--train-log', os.path.join(args.ckpt_dir, 'train-gpu.log')]
+        if models: cmd += ['--model', models[-1]]
+        if shards: cmd += ['--shards'] + shards
+        flags = (0x00004000 | 0x08000000) if os.name == 'nt' else 0   # below normal priority, no window
+        BUGCHECK['proc'] = subprocess.Popen(cmd, stdout=open(os.path.join(args.ckpt_dir, 'bugcheck.log'), 'a'), stderr=subprocess.STDOUT,
+                                            cwd=run, creationflags=flags, env=dict(os.environ, OMP_NUM_THREADS='1'))
+    except Exception as ex:
+        log('bug check could not start:', repr(ex)[:200])
+
+
 bcb = BCBuffer(args.bc_buffer, os.path.join(args.ckpt_dir, 'search')) if args.bc_coef > 0 else None
 bc_stats = []
 # demonstrations: the old lab's engine-tested turn-1 lines replayed in this engine (made in the cloud with a recent model, so
@@ -483,6 +527,7 @@ while global_step < args.total_steps:
     sil_update()
     bc_update()
     if dmb is not None: bc_update(dmb, args.demo_coef, args.demo_batches, demo_stats)
+    bugcheck_tick()
     t_learn = time.time() - t1
     if upd: stats.append(np.mean(upd, 0))
     if args.adaptive_lr and upd:   # KL-adaptive learning rate: small steps -> bigger rate, too-big steps -> smaller rate
@@ -496,7 +541,7 @@ while global_step < args.total_steps:
         sps = int((update * N * T) / el)
         log(f'global_step={global_step:,} SPS={sps} games={n_games} avg_len={np.mean(done_lens[-500:]) if done_lens else 0:.0f} '
             f'loss={s[0]:.4f} pg={s[1]:.4f} v={s[2]:.4f} ent={s[3]:.3f} kl={s[4]:.4f} skipped_updates={skipped} '
-            f'lr={cur_lr:.2e} play={t_roll:.1f}s learn={t_learn:.1f}s' + (f' sil_buf={sil.n} sil_adv={np.mean([x[1] for x in sil_stats[-50:]]) if sil_stats else 0:.3f}' if sil is not None else '') + (f' search_buf={bcb.n} search_match={np.mean([x[1] for x in bc_stats[-50:]]) if bc_stats else 0:.3f}' if bcb is not None else '') + (f' demo_buf={dmb.n} demo_match={np.mean([x[1] for x in demo_stats[-50:]]) if demo_stats else 0:.3f}' if dmb is not None else ''))
+            f'lr={cur_lr:.2e} play={t_roll:.1f}s learn={t_learn:.1f}s' + (f' sil_buf={sil.n} sil_adv={np.mean([x[1] for x in sil_stats[-50:]]) if sil_stats else 0:.3f}' if sil is not None else '') + (f' search_buf={bcb.n} search_match={np.mean([x[1] for x in bc_stats[-50:]]) if bc_stats else 0:.3f}' if bcb is not None else '') + (f' demo_buf={dmb.n} demo_match={np.mean([x[1] for x in demo_stats[-50:]]) if demo_stats else 0:.3f}' if dmb is not None else '') + engine_err_note())
     if global_step - last_save >= args.save_every:
         save(); last_save = global_step
     if args.eval_every and global_step - last_eval >= args.eval_every:
