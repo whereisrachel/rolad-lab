@@ -150,13 +150,20 @@ def match(step, ops):
         ce = [i for i in c if eff_ok(ops[i], codes, desc)]
         return ce or c
     if t in (2, 3):
-        if not msgs & {6, 7}: return []
-        return [0] if r.get('yes') else [len(ops) - 1]
+        if msgs & {6, 7}: return [0] if r.get('yes') else [len(ops) - 1]
+        if 2 in msgs:   # EDOPro asks optional triggers one by one (yes/no); ygoenv offers them together as a chain choice
+            if r.get('yes'): return [i for i, o in enumerate(ops) if o['act'] == 8]
+            return [i for i, o in enumerate(ops) if o['act'] == 9]
+        return []
     if t == 4:
         if 10 not in msgs: return []
         i = r.get('index', 0)
         return [i] if i < len(ops) else []
     if t == 8:
+        if msgs & {6, 7} and 2 not in msgs:   # the reverse: EDOPro offered a chain, ygoenv asks yes/no for the one trigger
+            if r.get('index') is None: return [len(ops) - 1]
+            codes, loc, desc = parse_card(step['label'])
+            return [0] if card_ok(ops[0], codes, loc) else []
         if 2 not in msgs: return []
         if r.get('index') is None: return [i for i, o in enumerate(ops) if o['act'] == 9]
         codes, loc, desc = parse_card(step['label']); i = r['index']
