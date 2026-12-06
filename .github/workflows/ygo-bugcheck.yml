@@ -1,0 +1,28 @@
+name: ygo-bugcheck
+# ROLAD AI bug check every 3 h (Dec 6): full input audit against the engine's own menus, fingerprints of fixed games,
+# hidden info, option cap, engine errors, newest model and newest recorded examples. Result line goes to the hub log.
+on:
+  schedule:
+    - cron: '23 */3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  HUB_URL: ${{ secrets.HUB_URL }}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: ygoai, path: code }
+      - uses: actions/checkout@v4
+        with: { ref: ygoai-runtime, path: rtpkg }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: |
+          mkdir rt && tar -xzf rtpkg/ygoai-runtime.tar.gz -C rt
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q numpy optree dm-env gym gymnasium msgpack packaging
+      - env: { PYTHONPATH: "${{ github.workspace }}/rt/ygo-agent:${{ github.workspace }}/rt/ygo-agent/ygoenv", LD_LIBRARY_PATH: "${{ github.workspace }}/rt/lib" }
+        run: python code/node/gh_bugcheck.py --rt rt
