@@ -239,6 +239,7 @@ class Encoder(nn.Module):
         # only as many option slots as the longest decision in this batch (the cap is 128, most decisions have under 30):
         # padded slots are masked anyway, so this changes no result, only the work done
         na = int((x_actions[:, :, 3] != 0).sum(1).max().clamp(min=1))
+        na = min(x_actions.shape[1], next((b for b in (16, 24, 32, 48, 64, 96) if b >= na), 128))   # few distinct sizes keep GPU kernels cached
         xa = x_actions[:, :na].long()
         f_cards2 = torch.cat([self.na_card_embed.expand(B, 1, c), f[:, 1:]], 1)
         f_a_cards = f_cards2[torch.arange(B, device=xa.device)[:, None], xa[..., 0]]
