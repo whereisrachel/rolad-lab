@@ -330,11 +330,21 @@ def sil_update():
 
 
 # ---------- expert iteration: learn the moves the self-search worker found better (its own policy + value, no outside input) ----------
+# Dec 6: planner shards made before the engine fixes (deck picks showed the wrong card; deck order was visible) teach wrong
+# card features, so only shards from after the fixed engine reached every planner are used.
+SHARD_MIN_MS = 1796575800000   # 2026-12-06 16:50 UTC
+
+
+def shard_ms(f):
+    m = re.match(r'shard_(\d{13})', os.path.basename(f))
+    return int(m.group(1)) if m else 0
+
+
 class BCBuffer:
     def __init__(self, cap, folder):
         self.cap = cap; self.folder = folder; self.seen = set(); self.n = 0; self.pos = 0; self.data = None
     def refresh(self):
-        new = [f for f in sorted(glob.glob(os.path.join(self.folder, 'shard_*.npz'))) if f not in self.seen]
+        new = [f for f in sorted(glob.glob(os.path.join(self.folder, 'shard_*.npz'))) if f not in self.seen and shard_ms(f) >= SHARD_MIN_MS]
         for f in new[-50:]:
             self.seen.add(f)
             try:
