@@ -1,0 +1,15 @@
+checked 2026-12-06 15:10 UTC
+lease: ('gh-learner-1', 20, 'min left')
+disk free GB: 42.7 | files: 1571
+newest ck: ck-000171667456-gh-1796568516.pt 22 min old
+newest model: model-000171667456-gh.pt 22 min old
+shards stored: 1561 | last hour: 167 {'gh-planner-10': 17, 'gh-planner-2': 16, 'gh-planner-3': 18, 'gh-planner-4': 17, 'gh-planner-5': 25, 'gh-planner-6': 18, 'gh-planner-7': 21, 'gh-planner-8': 19, 'gh-planner-9': 16}
+log (routine planner lines left out):
+  2026-12-06T12:55:08Z gh-learner-1: uploaded ck-000170911744-gh-1796561705.pt
+  2026-12-06T13:24:56Z gh-learner-1: global_step=171,102,208 SPS=110 games=5870 avg_len=199 loss=-0.0328 pg=-0.0448 v=0.0348 ent=0.760 kl=0.0012 skipped_updates=0 lr=4.00e-04 play=11.9s learn=43.7s sil_buf=60000 sil_a
+  2026-12-06T13:33:06Z gh-learner-1: uploaded ck-000171163648-gh-1796563984.pt
+  2026-12-06T13:55:09Z gh-learner-1: global_step=171,286,528 SPS=110 games=6777 avg_len=203 loss=-0.0311 pg=-0.0419 v=0.0328 ent=0.737 kl=0.0014 skipped_updates=0 lr=4.00e-04 play=11.5s learn=44.6s sil_buf=60000 sil_a
+  2026-12-06T14:11:05Z gh-learner-1: uploaded ck-000171415552-gh-1796566262.pt
+  2026-12-06T14:25:30Z gh-learner-1: global_step=171,501,568 SPS=110 games=7826 avg_len=203 loss=-0.0290 pg=-0.0422 v=0.0354 ent=0.738 kl=0.0013 skipped_updates=0 lr=4.00e-04 play=11.5s learn=42.9s sil_buf=60000 sil_a
+  2026-12-06T14:48:38Z gh-learner-1: uploaded ck-000171667456-gh-1796568516.pt
+  2026-12-06T14:55:47Z gh-learner-1: global_step=171,716,608 SPS=110 games=8882 avg_len=206 loss=-0.0296 pg=-0.0445 v=0.0369 ent=0.732 kl=0.0011 skipped_updates=0 lr=4.00e-04 play=11.3s learn=42.3s sil_buf=60000 sil_a
