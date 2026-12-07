@@ -30,6 +30,7 @@ jobs:
           sh = [x for x in xs if x['name'].startswith('shard-')]; hr = [x for x in sh if now - x['mtime'] / 1000 < 3600]
           by = collections.Counter(re.sub(r'^shard-\d+-|\.npz$', '', x['name']) for x in hr)
           print('shards stored:', len(sh), '| last hour:', len(hr), dict(sorted(by.items())))
+          L=g('log?n=400').get('lines', []); print('planner lines (newest 3):'); [print(' ', l[:260]) for l in [l for l in L if 'shards uploaded' in l or 'planner finished' in l or 'opponents' in l][-3:]]
           print('log (routine planner lines left out):'); [print(' ', l[:300]) for l in [l for l in g('log?n=400').get('lines', []) if 'shards uploaded' not in l and 'planner finished' not in l and 'specs:' not in l and 'busiest:' not in l][-8:]]
           PY
           date -Is > when.txt
