@@ -129,6 +129,14 @@ if opt_state is not None:
 cur_lr = float(saved_lr) if (args.adaptive_lr and saved_lr) else args.lr   # the self-tuned rate carries over restarts
 for g in opt.param_groups: g['lr'] = cur_lr
 MY_MTIME = os.path.getmtime(os.path.abspath(__file__))
+_DECK_ABS, _CL_ABS = os.path.abspath(args.deck), os.path.abspath(args.code_list)
+def deck_sig():   # the deck folder and code list as loaded at start; a change (new opponents) restarts the trainer like a code update
+    try:
+        fs = sorted(glob.glob(os.path.join(_DECK_ABS, '*.ydk'))) if os.path.isdir(_DECK_ABS) else [_DECK_ABS]
+        return tuple((os.path.basename(f), os.path.getsize(f), os.path.getmtime(f)) for f in fs + [_CL_ABS])
+    except OSError:
+        return None
+DECK_SIG = deck_sig()
 if HUB is not None and HUB.ok():
     try:
         hubsync.start_process(args.ckpt_dir); log('cloud sync on (separate process): saves go to the lab hub, cloud planner data comes back')
@@ -566,5 +574,7 @@ while global_step < args.total_steps:
         log('stop requested - saving and exiting'); break
     if args.self_update and os.path.getmtime(os.path.abspath(__file__)) != MY_MTIME:
         save(); log('train.py changed on disk - saved, restarting with the new version'); sys.exit(3)
+    if args.self_update and DECK_SIG is not None and deck_sig() not in (None, DECK_SIG):
+        save(); log('decks or code list changed on disk - saved, restarting to load them'); sys.exit(3)
 save(final=True)
 log('done')

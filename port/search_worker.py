@@ -47,6 +47,8 @@ p.add_argument('--keep-shards', type=int, default=400)
 p.add_argument('--traj-every', type=int, default=2, help='every Nth batch uses whole-turn sampling: N tries of the whole planned turn, keep the best (0 = off)')
 p.add_argument('--traj-temp', type=float, default=1.0); p.add_argument('--traj-rounds', type=int, default=2, help='tries per deal = rounds x (k+extra+1)'); p.add_argument('--traj-playout', type=int, default=1, help='1 = finish each try to the end of the game (both sides top move) and judge by the result')
 p.add_argument('--second', type=int, default=1, help='1 = alternate: ROLAD first (plan its turn 1) / ROLAD second (plan its turn 2)')
+p.add_argument('--opp-plan', type=float, default=0.25, help='share of games that plan the opponent instead: its turn 1 when it goes first, '
+               'its responses (hand traps) on ROLAD\'s turn 1 when it goes second - so the opponents learn to play like strong players')
 a = p.parse_args()
 a.deck, a.code_list, a.ckpt_dir = os.path.abspath(a.deck), os.path.abspath(a.code_list), os.path.abspath(a.ckpt_dir)
 dev = torch.device('cuda' if (a.device == 'auto' and torch.cuda.is_available()) else ('cpu' if a.device == 'auto' else a.device))
@@ -154,8 +156,11 @@ def cat_mem(ms):   # list of ((c,h),(c,h)) per row -> batched pair
 class Game:
     def __init__(self, idx, gid, m):
         self.idx = idx; self.seed = int(rng.integers(1, 2**31 - 1)); self.opp = opps[int(rng.integers(0, len(opps)))]
-        self.seat = int(gid % 2) if a.second else 0; self.target = 1 if self.seat == 0 else 2
-        self.env, self.obs, self.info = fresh(self.seed, self.opp, self.seat, idx * (C + 1))
+        self.dseat = int(gid % 2) if a.second else 0   # ROLAD's player index (0 = goes first); decides how the deal is set up
+        self.oplan = a.opp_plan > 0 and float(rng.random()) < a.opp_plan
+        if self.oplan: self.seat = 1 - self.dseat; self.target = 1   # planned side = the opponent, turn 1 (its combo, or its hand traps)
+        else: self.seat = self.dseat; self.target = 1 if self.seat == 0 else 2
+        self.env, self.obs, self.info = fresh(self.seed, self.opp, self.dseat, idx * (C + 1))
         self.prefix = []; self.rec = []; self.changed = 0; self.done = False
         z = lambda: torch.zeros(1, m.rnn_c, device=dev)
         self.mem = ((z(), z()), (z(), z()))
@@ -188,7 +193,7 @@ def plan_round(m, games):
         if rest: cand += [int(x) for x in rng.choice(rest, size=min(a.extra, len(rest)), replace=False)]
         g.cand = cand; g.greedy = int(lg[gi].argmax()); g.new_mem = split[gi]
         for j, ca in enumerate(cand):
-            e, o, inf = fresh(g.seed, g.opp, g.seat, g.idx * (C + 1) + 1 + j)
+            e, o, inf = fresh(g.seed, g.opp, g.dseat, g.idx * (C + 1) + 1 + j)
             dn, val = False, 0.0
             for act in g.prefix + [ca]:
                 tpb = int(inf['to_play'][0])
@@ -228,7 +233,7 @@ def traj_round(m, games):
         rows = []   # dict per try
         for gi, g in enumerate(games):
             for j in range(N):
-                e, o, inf = fresh(g.seed, g.opp, g.seat, g.idx * N + j)
+                e, o, inf = fresh(g.seed, g.opp, g.dseat, g.idx * N + j)
                 for act in g.prefix: o, _, _, _, inf = e.step(np.array([act], np.int32))
                 rows.append(dict(gi=gi, j=rnd * N + j, e=e, o=o, inf=inf, mem=g.mem, rec=[], ch=0, done=False, phase=0, vend=0.0, out=0.0, n=0))
         _run_tries(m, games, rows)
@@ -283,7 +288,7 @@ def advance(m, games):
 
 nbatch = 0; traj_games = 0; traj_sampled_won = 0
 restart_trainer_after_next_save()
-m, mname = newest_model(); games_done = 0; shard = []; t0 = time.time(); ch_tot = 0; dec_tot = 0; gid = 0; last_shard = 0; last_reload = 0
+m, mname = newest_model(); opp_dec = 0; games_done = 0; shard = []; t0 = time.time(); ch_tot = 0; dec_tot = 0; gid = 0; last_shard = 0; last_reload = 0
 MY_MTIME = os.path.getmtime(os.path.abspath(__file__))
 log(f'search worker started on {dev} with {mname} | k={a.k} extra={a.extra} parallel={a.parallel} | whole-turn tries every {a.traj_every} batches')
 while games_done < a.max_games:
@@ -303,7 +308,7 @@ while games_done < a.max_games:
     except Exception as ex:
         log('batch failed:', repr(ex)[:300]); continue
     for g in batch:
-        shard += g.rec; ch_tot += g.changed; dec_tot += len(g.rec)
+        shard += g.rec; ch_tot += g.changed; dec_tot += len(g.rec); opp_dec += len(g.rec) if g.oplan else 0
     games_done += len(batch)
     if games_done - last_shard >= a.shard_games and shard:
         last_shard = games_done
@@ -314,7 +319,7 @@ while games_done < a.max_games:
         for f in sorted(glob.glob(os.path.join(out_dir, 'shard_*.npz')))[:-a.keep_shards]:
             try: os.remove(f)
             except OSError: pass
-        log(f'{games_done} games planned | {dec_tot} decisions, planning changed {100 * ch_tot / max(dec_tot, 1):.0f}% | whole-turn tries: a sampled try beat the top-move try in {traj_sampled_won}/{traj_games} | {(time.time() - t0) / games_done:.1f}s per game | model {mname}' + (f' | engine errors {YCORE.engine_errors()} (last: {YCORE.last_engine_error()})' if hasattr(YCORE, 'engine_errors') and YCORE.engine_errors() else ''))
+        log(f'{games_done} games planned | {dec_tot} decisions, planning changed {100 * ch_tot / max(dec_tot, 1):.0f}%' + (f' ({opp_dec} for the opponents)' if a.opp_plan else '') + f' | whole-turn tries: a sampled try beat the top-move try in {traj_sampled_won}/{traj_games} | {(time.time() - t0) / games_done:.1f}s per game | model {mname}' + (f' | engine errors {YCORE.engine_errors()} (last: {YCORE.last_engine_error()})' if hasattr(YCORE, 'engine_errors') and YCORE.engine_errors() else ''))
         shard = []
     if os.path.getmtime(os.path.abspath(__file__)) != MY_MTIME:   # code updated: exit so the launcher restarts the new version
         log('search_worker.py changed on disk - restarting'); sys.exit(0)

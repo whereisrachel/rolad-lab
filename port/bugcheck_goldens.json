@@ -1,5 +1,5 @@
 {
- "made": "2026-12-06 20:47 UTC",
+ "made": "2026-12-07 04:43 UTC",
  "fingerprints": {
   "line:b15025.json": "f739e6bcdc33bf3d",
   "line:b15128.json": "da042dd0199378b8",
@@ -25,13 +25,17 @@
   "line:f18916.json": "8f9da1875f276623",
   "line:f19122.json": "e21864961b5bba4c",
   "line:b15077.json": "25b572f8195b195d",
-  "random:o_elfnote:11": "c01ee438bf23c5b3",
-  "random:o_elfnote:12": "41d1a297219c2802",
-  "random:o_toon:11": "b2c89f862397c466",
-  "random:o_toon:12": "6f4b9b27a70ebdd1",
-  "random:o_typhoon:11": "39821c8d6975d345",
-  "random:o_typhoon:12": "6aa835e610c47d48",
-  "random:final-br:11": "71751a92e5de4240",
-  "random:final-br:12": "dcac4076c06be268"
+  "random:o_angelechy:11": "3f484e2a97d91650",
+  "random:o_angelechy:12": "4d9f228efa949aa4",
+  "random:o_elfnote:11": "715bee3c64762f90",
+  "random:o_elfnote:12": "833e6b2d5b20a2a6",
+  "random:o_ladritual:11": "d6c0789ca95f7693",
+  "random:o_ladritual:12": "ad3469eca32fbb16",
+  "random:o_toon:11": "ecec486b5b475950",
+  "random:o_toon:12": "6e6a73456c066b3f",
+  "random:o_typhoon:11": "9bd7705b41d66971",
+  "random:o_typhoon:12": "f55f3abc66ae6773",
+  "random:final-br:11": "cfdf0899f7276e92",
+  "random:final-br:12": "36c9d3df5e5af9a9"
  }
 }

@@ -48,7 +48,10 @@ CID2CODE = {i + 1: c for i, c in enumerate(CODES)}
 K = ('cards_', 'global_', 'actions_', 'h_actions_')
 MAXOPT = int(os.environ.get("BC_MAXOPT", 128))
 DECKS = sorted(os.path.splitext(os.path.basename(f))[0] for f in glob.glob(os.path.join(RUN, 'decks', '*.ydk')))
-OPPS = [d for d in DECKS if d != 'final-br']
+OPPS = []; _seen = set()   # the deck folder may hold copies of a deck to weight how often it is drawn; check each list once
+for _d in DECKS:
+    _b = open(os.path.join(RUN, 'decks', _d + '.ydk'), 'rb').read().split(b'#main', 1)[-1].replace(b'\r', b'')
+    if _d != 'final-br' and _b not in _seen: _seen.add(_b); OPPS.append(_d)
 ENVS = {}
 
 
@@ -169,7 +172,7 @@ if a.mode == 'full':
     for c in [cdb, os.path.join(RUN, '..', 'ygo-agent', 'assets', 'locale', 'en', 'cards.cdb'), '/tmp/ext/ygo-agent/assets/locale/en/cards.cdb']:
         if os.path.exists(c): cdb = c; break
     db = sqlite3.connect(cdb); NAME = {}
-    for c in CODES[:400]:
+    for c in CODES[:999]:   # every card with its own model slot
         r = db.execute('select name from texts where id=?', (c,)).fetchone()
         if r: NAME[c] = r[0]
     NAMES = sorted(set(NAME.values()), key=len, reverse=True)
@@ -202,7 +205,7 @@ if a.mode == 'full':
             if any(not np.array_equal(ov[k], on[k]) for k in K): eq_bad += 1
             tp = int(iv['to_play'][0]); n = n_legal(ov)
             for r in ov['cards_'][0]:
-                if ((int(r[0]) << 8) | int(r[1])) > 999: big_ids += 1
+                if ((int(r[0]) << 8) | int(r[1])) >= 999: big_ids += 1   # 999 is the shared overflow slot
             head, menu = menu_of(txt, tp)
             if menu is not None and n:
                 if len(menu) > MAXOPT: over_menu += 1
@@ -212,13 +215,23 @@ if a.mode == 'full':
                         r = acts[i]
                         if r[5] or r[4] == 9: continue   # finish / cancel
                         cid = (int(r[1]) << 8) | int(r[2]); fn = NAME.get(CID2CODE.get(cid, 0)) if cid else None
-                        tn = name_in(head) if (msg == 5 and head) else name_in(menu[i])
+                        line = menu[i]
+                        if msg == 12:   # select_sum offers only the cards that can start a valid total, so options are a
+                            sp_ = int(r[0])   # subset of the menu: match each option to its menu line by zone, not by position
+                            if sp_ <= 0: continue
+                            cr = cards[sp_ - 1]; zs = ('o' if int(cr[4]) else '') + LOCL.get(int(cr[2]), '?') + str(int(cr[3]))
+                            line = next((x for x in menu if x.endswith(f'({zs})')), None)
+                            if line is None:
+                                mism['sum-zone'] += 1
+                                if len(ex) < 5: ex.append(f'sum option at {zs} not in menu {menu[:6]}')
+                                continue
+                        tn = name_in(head) if (msg == 5 and head) else name_in(line)
                         if tn is None or fn is None: continue   # menu line names no card (e.g. effect yes/no) or option has none
                         checked += 1
                         if tn != fn and tn not in fn and fn not in tn:
                             mism['card'] += 1
-                            if len(ex) < 5: ex.append(f'{menu[i][:60]} vs {fn}')
-                        m = re.search(r'\((o?)([hmsgrx]?)(\d+)\w?\)', menu[i])
+                            if len(ex) < 5: ex.append(f'{line[:60]} vs {fn}')
+                        m = re.search(r'\((o?)([hmsgrx]?)(\d+)\w?\)', line)
                         sp = int(r[0])
                         if m and sp > 0 and msg in (1, 2, 3, 4, 9, 12):
                             if LOCL.get(int(cards[sp - 1][2])) != m.group(2):
@@ -233,7 +246,7 @@ if a.mode == 'full':
     sys.stdout.flush(); os.dup2(saved, 1)
     ok = not mism and eq_bad == 0 and big_ids == 0 and over_menu == 0 and spec_fallback == 0 and checked > 1000
     res('inputs', ok, f'{checked} options checked in {a.audit_games} games; mismatches {dict(mism)}; training!=verbose {eq_bad}; '
-        f'ids>999 {big_ids}; menus>{MAXOPT} {over_menu}; spec fallbacks {spec_fallback}' + (f'; e.g. {ex}' if ex else ''))
+        f'ids>=999 {big_ids}; menus>{MAXOPT} {over_menu}; spec fallbacks {spec_fallback}' + (f'; e.g. {ex}' if ex else ''))
 
 # ---------------- data: recorded examples ----------------
 if a.shards:
