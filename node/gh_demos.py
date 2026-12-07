@@ -3,7 +3,7 @@
 #            (dscript-<slice>of<n>.jsonl) to the hub. Model-independent; done once.
 #   record - replay the aligned lines with the newest model alongside (so each example carries the model's own memory) and
 #            upload demo shards (demo-<ms>-<who>.npz) for the trainers; the hub keeps the newest --keep of them.
-import os, sys, json, glob, time, argparse, subprocess, random, re
+import os, sys, json, glob, time, argparse, subprocess, random, re, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hubc
 
@@ -67,4 +67,25 @@ else:
     if old: hubc.delete(old)
     logs = ' | '.join(open(os.path.join(work, f'sample-{k}.jsonl.log')).read().strip().splitlines()[-1][:160] for k in range(n))
     msg = f'recorded {sent} demo shards with {model} ({step / 1e6:.1f}M); {logs}'
+    print(msg); hubc.log(a.who, msg)
+    # same-hands benchmark: the model plays turn 1 on 150 of the lab's hands (top move, opponent passes) - how often it
+    # ends on Mediclius compared with the lab's own lines on those hands. Runs on every new model, PC on or off.
+    bench = []
+    for k in range(n):
+        out = os.path.join(work, f'bench-{k}.log')
+        cmd = [sys.executable, os.path.join(DEMO, 'vs_lab.py'), mp, '150', '--part', str(k), '--parts', str(n),
+               '--lines', os.path.join(a.data, 'lines')] + common
+        bench.append((subprocess.Popen(cmd, env=dict(env, OMP_NUM_THREADS='1'), stdout=open(out, 'w'), stderr=subprocess.STDOUT), out))
+    tot = collections.Counter(); boards = collections.Counter()
+    for pr, out in bench:
+        pr.wait()
+        for l in open(out):
+            if l.startswith('{'): tot.update({k2: v for k2, v in json.loads(l).items() if isinstance(v, int)})
+            elif l.startswith('BOARD '): boards.update(dict(json.loads(l[6:])))
+    if tot['hands']:
+        top = ', '.join(f'{c} {v}' for c, v in boards.most_common(6))
+        msg = (f"same-hands benchmark {model} ({step / 1e6:.1f}M): Mediclius {tot['ai_medi']}/{tot['hands']} (lab {tot['lab_medi']}; "
+               f"both {tot['both']}, AI-only {tot['ai_only']}) | monsters {tot['monsters']} | most-made: {top}")
+    else:
+        msg = 'same-hands benchmark failed: ' + ' / '.join(open(o).read()[-200:] for _, o in bench[:1])
     print(msg); hubc.log(a.who, msg)
