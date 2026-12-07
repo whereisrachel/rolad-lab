@@ -130,6 +130,19 @@ for j, opp in enumerate(OPPS + ['final-br']):
         hsh, hp, nc, ov = random_game(opp, 1000 * (j + 1) + s)
         fp[f'random:{opp}:{s}'] = hsh; nocard += nc; over += ov
         for x in hp: hid[x] += 1
+# determinism: the same seeded game replayed in another env (whose own random state differs) must give the same hash.
+# The planner relies on this to replay deals exactly.
+det_bad = []
+for j, opp in enumerate(OPPS + ['final-br']):
+    k = f'random:{opp}:11'
+    burn = env_for('final-br', opp, False, 'det'); YCORE.set_duel_seed(777 + j); burn.reset(); YCORE.set_duel_seed(-1)
+    for _ in range(30):
+        burn.step(np.array([0], np.int32))
+    ENVS[('final-br', opp, False, '')], keep = burn, ENVS.get(('final-br', opp, False, ''))
+    hsh, _, _, _ = random_game(opp, 1000 * (j + 1) + 11)
+    ENVS[('final-br', opp, False, '')] = keep
+    if hsh != fp[k]: det_bad.append(opp)
+res('replay exact', not det_bad, 'ok' if not det_bad else f'same seeded game gave a different result in another env: {det_bad}')
 if a.write_goldens:
     json.dump(dict(made=time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime()), fingerprints=fp), open(a.goldens, 'w'), indent=1)
     notes.append(f'goldens written ({len(fp)})')
