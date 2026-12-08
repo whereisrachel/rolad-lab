@@ -39,7 +39,7 @@ p.add_argument('--sil-coef', type=float, default=0.0, help='self-imitation: lear
 p.add_argument('--sil-batches', type=int, default=4); p.add_argument('--sil-buffer', type=int, default=60000)
 p.add_argument('--bc-coef', type=float, default=0.0, help='learn from the self-search worker (search_worker.py) choices (0 = off)')
 p.add_argument('--bc-batches', type=int, default=4); p.add_argument('--bc-buffer', type=int, default=50000)
-p.add_argument('--demo-coef', type=float, default=0.5, help='learn from demonstrations: the lab\'s engine-tested turn-1 lines replayed in this engine (ckpt-dir/demos, synced from the hub); 0 = off')
+p.add_argument('--demo-coef', type=float, default=0.0, help='learn from demonstrations: the lab\'s engine-tested turn-1 lines replayed in this engine (ckpt-dir/demos, synced from the hub); 0 = off')
 p.add_argument('--demo-batches', type=int, default=1); p.add_argument('--demo-buffer', type=int, default=60000)
 p.add_argument('--hide-card-ids', action='store_true', help='zero card ids in cards_ (behaviour of the original engine)')
 p.add_argument('--adaptive-lr', type=int, default=1, help='1 = raise/lower the learning rate by itself to keep each update near --target-kl (standard KL-adaptive PPO)')

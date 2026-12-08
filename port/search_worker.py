@@ -47,7 +47,7 @@ p.add_argument('--keep-shards', type=int, default=400)
 p.add_argument('--traj-every', type=int, default=2, help='every Nth batch uses whole-turn sampling: N tries of the whole planned turn, keep the best (0 = off)')
 p.add_argument('--traj-temp', type=float, default=1.0); p.add_argument('--traj-rounds', type=int, default=2, help='tries per deal = rounds x (k+extra+1)'); p.add_argument('--traj-playout', type=int, default=1, help='1 = finish each try to the end of the game (both sides top move) and judge by the result')
 p.add_argument('--second', type=int, default=1, help='1 = alternate: ROLAD first (plan its turn 1) / ROLAD second (plan its turn 2)')
-p.add_argument('--opp-plan', type=float, default=0.25, help='share of games that plan the opponent instead: its turn 1 when it goes first, '
+p.add_argument('--opp-plan', type=float, default=0.5, help='share of games that plan the opponent instead: its turn 1 when it goes first, '
                'its responses (hand traps) on ROLAD\'s turn 1 when it goes second - so the opponents learn to play like strong players')
 a = p.parse_args()
 a.deck, a.code_list, a.ckpt_dir = os.path.abspath(a.deck), os.path.abspath(a.code_list), os.path.abspath(a.ckpt_dir)

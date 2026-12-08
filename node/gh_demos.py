@@ -46,6 +46,9 @@ else:
     model, step = hubc.newest('model-')
     if not model: sys.exit('no model on the hub')
     mp = os.path.join(work, model); hubc.get(model, mp)
+    n = os.cpu_count() or 2
+RECORD = False   # Dec 8 (Belal): the AI learns only from its own games - no lab demonstrations, no lab benchmark
+if a.mode == 'record' and RECORD:
     scripts = []
     for x in hubc.ls('dscript-'):
         fp = os.path.join(work, x['name']); hubc.get(x['name'], fp); scripts.append(fp)
@@ -89,6 +92,7 @@ else:
     else:
         msg = 'same-hands benchmark failed: ' + ' / '.join(open(o).read()[-200:] for _, o in bench[:1])
     print(msg); hubc.log(a.who, msg)
+if a.mode == 'record':
     # full games against each opponent list (the AI pilots both sides, top moves, hand traps included), ROLAD going first and
     # going second: the win rates the card tests will be judged by.
     rd = os.path.join(a.rt, 'run'); seen = set(); opps = []
@@ -112,4 +116,26 @@ else:
         msg = f"full games {model} ({step / 1e6:.1f}M), ROLAD win % going 1st/2nd, 200 games each: " + ', '.join(parts) + f" | avg {100 * f1:.0f}/{100 * f2:.0f}"
     else:
         msg = 'full-game matchups failed'
+    print(msg); hubc.log(a.who, msg)
+    # ladder: the newest model against a fixed panel of past bests (branch ygoai-panel), both sides of Elfnote and Angelechy
+    # games, ROLAD first and second, 100 games each. Score = share of games the newest model wins (50% = equal).
+    pdir = os.path.join(work, 'panel')
+    if not os.path.isdir(pdir):
+        subprocess.run(['git', 'clone', '-q', '--depth', '1', '-b', 'ygoai-panel', 'https://github.com/whereisrachel/rolad-lab.git', pdir])
+    panel = sorted(glob.glob(os.path.join(pdir, 'panel', '*.pt')))
+    jobs = [(pm, o, s) for pm in panel for o in ('o_elfnote', 'o_angelechy') for s in (0, 1)]; score = collections.defaultdict(list)
+    for i in range(0, len(jobs), n):
+        ps = []
+        for pm, o, s in jobs[i:i + n]:
+            cmd = [sys.executable, os.path.join(PORT, 'h2h.py'), mp, pm, '--opp', o, '--rolad-seat', str(s), '--games', '100',
+                   '--envs', '16', '--threads', '1', '--run', rd, '--seed', str(11 + s)]
+            ps.append((pm, subprocess.Popen(cmd, env=dict(env, OMP_NUM_THREADS='1'), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)))
+        for pm, pr in ps:
+            mm = re.search(r'H2H (\{.*\})', pr.communicate()[0])
+            if mm: j = json.loads(mm.group(1)); score[pm].append((j['A_score'], j['games']))
+    if score:
+        parts = [f"vs {os.path.basename(pm)[:-3]} {100 * sum(x * g for x, g in v) / max(1, sum(g for _, g in v)):.0f}%" for pm, v in sorted(score.items())]
+        msg = f'ladder {model} ({step / 1e6:.1f}M), share of games won vs past bests (400 each): ' + ', '.join(parts)
+    else:
+        msg = 'ladder failed (no panel models?)'
     print(msg); hubc.log(a.who, msg)
