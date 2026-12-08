@@ -1,0 +1,32 @@
+name: ygo-strong
+# ROLAD AI strong-opponent test (Dec 8): the newest model plays paired deals against each opponent list; in one game of each pair
+# the opponent searches every decision of the first two turns. Reports ROLAD's win % normal vs strong, going first and second.
+# Code: branch ygoai (port/strong_eval.py, node/gh_strong.py); engine: ygoai-runtime.
+on:
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  HUB_URL: ${{ secrets.HUB_URL }}
+jobs:
+  strong:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix: { opp: [o_elfnote, o_angelechy, o_toon, o_typhoon, o_ladritual] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: ygoai, path: code }
+      - uses: actions/checkout@v4
+        with: { ref: ygoai-runtime, path: rtpkg }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: |
+          mkdir rt && tar -xzf rtpkg/ygoai-runtime.tar.gz -C rt
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q numpy optree dm-env gym gymnasium msgpack packaging
+      - env: { PYTHONPATH: "${{ github.workspace }}/rt/ygo-agent:${{ github.workspace }}/rt/ygo-agent/ygoenv", LD_LIBRARY_PATH: "${{ github.workspace }}/rt/lib" }
+        run: python code/node/gh_strong.py --rt rt --opp ${{ matrix.opp }} --who gh-strong-${{ matrix.opp }}
