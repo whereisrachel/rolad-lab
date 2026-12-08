@@ -89,3 +89,27 @@ else:
     else:
         msg = 'same-hands benchmark failed: ' + ' / '.join(open(o).read()[-200:] for _, o in bench[:1])
     print(msg); hubc.log(a.who, msg)
+    # full games against each opponent list (the AI pilots both sides, top moves, hand traps included), ROLAD going first and
+    # going second: the win rates the card tests will be judged by.
+    rd = os.path.join(a.rt, 'run'); seen = set(); opps = []
+    for f in sorted(glob.glob(os.path.join(rd, 'decks', '*.ydk'))):
+        d = os.path.basename(f)[:-4]; body = open(f, 'rb').read().split(b'#main', 1)[-1].replace(b'\r', b'')
+        if d != 'final-br' and body not in seen: seen.add(body); opps.append(d)
+    cells = [(o, s) for o in opps for s in (0, 1)]; wins = {}
+    for i in range(0, len(cells), n):
+        ps = []
+        for o, s in cells[i:i + n]:
+            cmd = [sys.executable, os.path.join(PORT, 'h2h.py'), mp, mp, '--opp', o, '--rolad-seat', str(s), '--games', '200',
+                   '--envs', '16', '--threads', '1', '--run', rd]
+            ps.append(((o, s), subprocess.Popen(cmd, env=dict(env, OMP_NUM_THREADS='1'), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)))
+        for key, pr in ps:
+            txt = pr.communicate()[0]; mm = re.search(r'H2H (\{.*\})', txt)
+            if mm:
+                j = json.loads(mm.group(1)); wins[key] = (j['rolad_win_A'] * j['nA'] + j['rolad_win_B'] * j['nB']) / max(1, j['nA'] + j['nB'])
+    if wins:
+        parts = [f"{o[2:]} {100 * wins.get((o, 0), float('nan')):.0f}/{100 * wins.get((o, 1), float('nan')):.0f}" for o in opps]
+        f1 = sum(wins[k] for k in wins if k[1] == 0) / max(1, sum(1 for k in wins if k[1] == 0)); f2 = sum(wins[k] for k in wins if k[1] == 1) / max(1, sum(1 for k in wins if k[1] == 1))
+        msg = f"full games {model} ({step / 1e6:.1f}M), ROLAD win % going 1st/2nd, 200 games each: " + ', '.join(parts) + f" | avg {100 * f1:.0f}/{100 * f2:.0f}"
+    else:
+        msg = 'full-game matchups failed'
+    print(msg); hubc.log(a.who, msg)
