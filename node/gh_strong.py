@@ -20,16 +20,18 @@ for k in range(n):
     cmd = [sys.executable, os.path.join(PORT, 'strong_eval.py'), mp, '--opp', a.opp, '--rolad-seat', str(seat), '--games', str(a.games),
            '--run', run, '--seed', str(1000 + k * 7919 + int(step) % 997)]
     procs.append((seat, subprocess.Popen(cmd, env=dict(os.environ, OMP_NUM_THREADS='1'), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)))
-tot = {0: [0, 0, 0], 1: [0, 0, 0]}; srch = chg = 0; errs = []
+tot = {0: [0, 0, 0], 1: [0, 0, 0]}; srch = chg = 0; errs = []; bd = [0, 0, 0, 0]   # Mediclius board: games, wins; without: games, wins
 for seat, pr in procs:
     txt = pr.communicate()[0]; mm = re.search(r'STRONG (\{.*\})', txt)
     if not mm: errs.append(txt[-300:]); continue
     j = json.loads(mm.group(1)); g = j['games']
     t = tot[seat]; t[0] += g; t[1] += round(j['normal'] * g); t[2] += round(j['strong'] * g); srch += j['searched']; chg += j['changed']
+    for i, k in enumerate(('medi_g', 'medi_w', 'nomedi_g', 'nomedi_w')): bd[i] += j.get(k, 0)
 parts = []
 for seat, name in ((0, '1st'), (1, '2nd')):
     g, nw, sw = tot[seat]
     if g: parts.append(f'{name}: normal {100 * nw / g:.0f}% vs strong {100 * sw / g:.0f}% ({g} deals)')
 msg = (f'strong-opponent test {model} ({step / 1e6:.1f}M) vs {a.opp}: ' + ' | '.join(parts) +
-       f' | opponent searched {srch} decisions, changed {chg}') if parts else f'strong-opponent test vs {a.opp} failed: ' + ' / '.join(errs[:1])
+       f' | opponent searched {srch} decisions, changed {chg}' +
+       (f' | ROLAD 1st vs strong, turn-1 board with Mediclius: won {bd[1]}/{bd[0]}, without: won {bd[3]}/{bd[2]}' if bd[0] + bd[2] else '')) if parts else f'strong-opponent test vs {a.opp} failed: ' + ' / '.join(errs[:1])
 print(msg); hubc.log(a.who, msg)

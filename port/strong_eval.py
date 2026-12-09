@@ -35,6 +35,17 @@ ENVS = [ygoenv.make(task_id='YGOPro-v1', env_type='gymnasium', num_envs=1, num_t
         for i in range(C + 1)]
 rng = np.random.default_rng(a.seed)
 z = lambda: torch.zeros(1, m.rnn_c)
+CODES = [int(l.split()[0]) for l in open(os.path.join(a.run, 'code_list_ours.txt')) if l.strip()]
+MEDI = 4063756   # Mediclius the Extraordinary Power Patron
+
+
+def rolad_monsters(o, inf):
+    """codes of ROLAD's face-up monsters (cards_ rows: cid_hi, cid_lo, location 3 = monster zone, seq, controller relative to the player to move)"""
+    me = 0 if int(inf['to_play'][0]) == RS else 1; out = []
+    for r in o['cards_'][0]:
+        cid = (int(r[0]) << 8) | int(r[1])
+        if int(r[2]) == 3 and int(r[4]) == me and 0 < cid <= len(CODES): out.append(CODES[cid - 1])
+    return out
 
 
 def fresh(seed, slot):
@@ -85,7 +96,7 @@ def search(seed, prefix, o, mem, tp):
 
 
 def play(seed, strong):
-    e, o, inf = fresh(seed, 0); mem = ((z(), z()), (z(), z())); prefix = []; searched = changed = 0
+    e, o, inf = fresh(seed, 0); mem = ((z(), z()), (z(), z())); prefix = []; searched = changed = 0; board = None
     for _ in range(a.max_steps):
         tp = int(inf['to_play'][0]); nl = nleg(o)
         if strong and tp == OS and turn(o) <= a.plan_turns and nl > 1:
@@ -94,9 +105,10 @@ def play(seed, strong):
         else:
             spl, lg, _ = forward([o], [mem], [tp == RS]); act = int(lg[0, :nl].argmax()); mem = spl[0]
         o, r, te, tr, inf = e.step(np.array([act], np.int32)); prefix.append(act)
+        if board is None and RS == 0 and not (te[0] or tr[0]) and turn(o) >= 2: board = rolad_monsters(o, inf)   # ROLAD's turn-1 end board
         if te[0] or tr[0]:
             win_seat = tp if r[0] > 0 else 1 - tp
-            return dict(win=int(win_seat == RS), turns=turn(o), searched=searched, changed=changed)
+            return dict(win=int(win_seat == RS), turns=turn(o), searched=searched, changed=changed, board=board or [])
     return None
 
 
@@ -106,8 +118,13 @@ for g in range(a.games):
     n = play(seed, False); s = play(seed, True)
     if n is None or s is None: continue
     row = dict(opp=a.opp, rolad_first=RS == 0, seed=seed, normal=n['win'], strong=s['win'], searched=s['searched'], changed=s['changed'])
+    if RS == 0: row.update(medi_n=int(MEDI in n['board']), medi_s=int(MEDI in s['board']), mons_n=len(n['board']), mons_s=len(s['board']), board_s=s['board'])
     res.append(row)
     if out: out.write(json.dumps(row) + '\n'); out.flush()
 nw = np.mean([r['normal'] for r in res]) if res else float('nan'); sw = np.mean([r['strong'] for r in res]) if res else float('nan')
 print('STRONG ' + json.dumps(dict(opp=a.opp, rolad_first=RS == 0, games=len(res), normal=round(float(nw), 3), strong=round(float(sw), 3),
-                                  searched=int(sum(r['searched'] for r in res)), changed=int(sum(r['changed'] for r in res)), secs=round(time.time() - t0))), flush=True)
+                                  searched=int(sum(r['searched'] for r in res)), changed=int(sum(r['changed'] for r in res)),
+                                  # ROLAD going first: strong games split by whether its turn-1 board (after the opponent's searched interruptions) had Mediclius
+                                  medi_g=int(sum(r.get('medi_s', 0) for r in res)), medi_w=int(sum(r['strong'] for r in res if r.get('medi_s'))),
+                                  nomedi_g=int(sum(1 - r['medi_s'] for r in res if 'medi_s' in r)), nomedi_w=int(sum(r['strong'] for r in res if 'medi_s' in r and not r['medi_s'])),
+                                  secs=round(time.time() - t0))), flush=True)
