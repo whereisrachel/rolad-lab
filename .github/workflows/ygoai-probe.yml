@@ -33,6 +33,7 @@ jobs:
           L=g('log?n=400').get('lines', []); print('planner lines (newest 3):'); [print(' ', l[:260]) for l in [l for l in L if 'shards uploaded' in l or 'planner finished' in l or 'opponents' in l][-3:]]
           [print('latest bugcheck:', l[:1500]) for l in [l for l in L if 'BUGCHECK' in l][-2:]]
           L2=g('log?n=3000').get('lines', []); print('last pc lines:'); [print(' ', l[:240]) for l in [l for l in L2 if ' pc:' in l or 'pc-' in l][-8:]]
+          print('oracle lines:'); [print(' ', l[:400]) for l in [l for l in L2 if 'specs:' in l or 'busiest:' in l or 'oracle' in l.lower()][-6:]]
           print('log (routine planner lines left out):'); [print(' ', l[:300]) for l in [l for l in g('log?n=400').get('lines', []) if 'shards uploaded' not in l and 'planner finished' not in l and 'specs:' not in l and 'busiest:' not in l][-8:]]
           PY
           date -Is > when.txt
