@@ -5,6 +5,10 @@ name: ygo-planner
 # Machine 1 also becomes the cloud trainer whenever nobody holds the training lease (PC off), within ~2 min.
 # Each round queues the next one itself (repository_dispatch), so the chain doesn't depend on GitHub's cron; the cron and a
 # push of ygoai/kick.txt on main are fallbacks/starters.
+# Dec 9 (Belal: "If my plan allows 40, use 40"): 32 planner machines + 1 keeper; GitHub Pro runs 40 jobs at once, and the
+# other 7 are left for the tests (strong-opponent test 5, eval 1, bug check 1) and short jobs, so they don't wait.
+# The keeper starts the tests when they're due (GitHub's own timers skipped runs): bug check every 3 h, full games +
+# ladder every 4 h, strong-opponent test once a day after 09:17 UTC.
 on:
   schedule:
     - cron: '7,37 * * * *'
@@ -27,12 +31,28 @@ jobs:
       - run: |
           curl -s -o /dev/null -w "queued next round: %{http_code}\n" -X POST -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${{ github.repository }}/dispatches" -d '{"event_type":"ygo-planner"}'
+  keeper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    permissions: { actions: write, contents: read }
+    steps:
+      - env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}", R: "${{ github.repository }}" }
+        run: |
+          last() { t=$(gh api "repos/$R/actions/workflows/$1/runs?per_page=1" -q '.workflow_runs[0].created_at' 2>/dev/null); if [ -n "$t" ]; then date -u -d "$t" +%s; else echo 0; fi; }
+          end=$(( $(date +%s) + 325 * 60 ))
+          while [ "$(date +%s)" -lt "$end" ]; do
+            now=$(date +%s)
+            b=$(last ygo-bugcheck.yml); if [ "$b" -gt 0 ] && [ $((now - b)) -gt 10800 ]; then gh workflow run ygo-bugcheck.yml -R "$R" --ref main && echo "$(date -u +%H:%M) bug check started"; fi
+            d=$(last ygo-demos.yml); if [ "$d" -gt 0 ] && [ $((now - d)) -gt 14400 ]; then gh workflow run ygo-demos.yml -R "$R" --ref main -f mode=record && echo "$(date -u +%H:%M) eval started"; fi
+            s=$(last ygo-strong.yml); if [ "$now" -ge "$(date -u -d 'today 09:17' +%s)" ] && [ "$s" -gt 0 ] && [ "$s" -lt "$(date -u -d 'today 08:00' +%s)" ]; then gh workflow run ygo-strong.yml -R "$R" --ref main && echo "$(date -u +%H:%M) strong-opponent test started"; fi
+            sleep 600
+          done
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      matrix: { m: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }
+      matrix: { m: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32] }
     steps:
       - uses: actions/checkout@v4
         with: { ref: ygoai, path: code }

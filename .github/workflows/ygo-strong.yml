@@ -2,9 +2,8 @@ name: ygo-strong
 # ROLAD AI strong-opponent test (Dec 8): the newest model plays paired deals against each opponent list; in one game of each pair
 # the opponent searches every decision of the first two turns. Reports ROLAD's win % normal vs strong, going first and second.
 # Code: branch ygoai (port/strong_eval.py, node/gh_strong.py); engine: ygoai-runtime.
+# Dec 9: started by the keeper job in ygo-planner.yml (GitHub's own timer skipped runs), or by hand.
 on:
-  schedule:
-    - cron: '17 9 * * *'
   workflow_dispatch:
 permissions:
   contents: read

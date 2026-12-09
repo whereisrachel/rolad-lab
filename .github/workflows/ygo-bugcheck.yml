@@ -1,9 +1,8 @@
 name: ygo-bugcheck
 # ROLAD AI bug check every 3 h (Dec 6): full input audit against the engine's own menus, fingerprints of fixed games,
 # hidden info, option cap, engine errors, newest model and newest recorded examples. Result line goes to the hub log.
+# Dec 9: started by the keeper job in ygo-planner.yml (GitHub's own timer skipped runs), or by hand.
 on:
-  schedule:
-    - cron: '23 */3 * * *'
   workflow_dispatch:
 permissions:
   contents: read
