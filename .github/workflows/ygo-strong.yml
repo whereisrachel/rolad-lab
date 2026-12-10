@@ -5,6 +5,9 @@ name: ygo-strong
 # Dec 9: started by the keeper job in ygo-planner.yml (GitHub's own timer skipped runs), or by hand.
 on:
   workflow_dispatch:
+    inputs:
+      rolad: { description: 'ROLAD model: empty = newest hub model, or a file in branch ygoai-panel (e.g. fixed/best-297.4M.pt)', default: '' }
+      opp_model: { description: 'Fixed opponent model in branch ygoai-panel (e.g. fixed/best-317.4M.pt); empty = same model both sides', default: '' }
 permissions:
   contents: read
 env:
@@ -21,6 +24,9 @@ jobs:
         with: { ref: ygoai, path: code }
       - uses: actions/checkout@v4
         with: { ref: ygoai-runtime, path: rtpkg }
+      - if: inputs.rolad != '' || inputs.opp_model != ''
+        uses: actions/checkout@v4
+        with: { ref: ygoai-panel, path: panel }
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: |
@@ -28,4 +34,4 @@ jobs:
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu
           pip install -q numpy optree dm-env gym gymnasium msgpack packaging
       - env: { PYTHONPATH: "${{ github.workspace }}/rt/ygo-agent:${{ github.workspace }}/rt/ygo-agent/ygoenv", LD_LIBRARY_PATH: "${{ github.workspace }}/rt/lib" }
-        run: python code/node/gh_strong.py --rt rt --opp ${{ matrix.opp }} --who gh-strong-${{ matrix.opp }}
+        run: python code/node/gh_strong.py --rt rt --opp ${{ matrix.opp }} --who gh-strong-${{ matrix.opp }} ${{ inputs.rolad != '' && format('--rolad-file panel/{0}', inputs.rolad) || '' }} ${{ inputs.opp_model != '' && format('--opp-model panel/{0}', inputs.opp_model) || '' }}
