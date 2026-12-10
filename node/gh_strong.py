@@ -8,17 +8,23 @@ import hubc
 p = argparse.ArgumentParser()
 p.add_argument('--rt', required=True); p.add_argument('--opp', required=True); p.add_argument('--who', default='gh-strong')
 p.add_argument('--games', type=int, default=20, help='paired deals per process (4 processes: 2 going first, 2 going second)')
+p.add_argument('--rolad-file', default='', help='play ROLAD with this model file instead of the newest hub model')
+p.add_argument('--opp-model', default='', help='Dec 10: a FIXED model file for the opponent side (moves, search, judging)')
 a = p.parse_args()
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PORT = os.path.join(HERE, 'port')
 run = os.path.join(os.path.abspath(a.rt), 'run'); work = os.path.abspath('strong-work'); os.makedirs(work, exist_ok=True)
-model, step = hubc.newest('model-')
-if not model: sys.exit('no model on the hub')
-mp = os.path.join(work, model); hubc.get(model, mp)
+if a.rolad_file:
+    mp = os.path.abspath(a.rolad_file); model = os.path.basename(mp)
+    mm_ = re.search(r'([0-9.]+)M', model); step = float(mm_.group(1)) * 1e6 if mm_ else 0
+else:
+    model, step = hubc.newest('model-')
+    if not model: sys.exit('no model on the hub')
+    mp = os.path.join(work, model); hubc.get(model, mp)
 n = max(2, os.cpu_count() or 2); procs = []
 for k in range(n):
     seat = k % 2
     cmd = [sys.executable, os.path.join(PORT, 'strong_eval.py'), mp, '--opp', a.opp, '--rolad-seat', str(seat), '--games', str(a.games),
-           '--run', run, '--seed', str(1000 + k * 7919 + int(step) % 997)]
+           '--run', run, '--seed', str(1000 + k * 7919 + int(step) % 997)] + (['--opp-model', os.path.abspath(a.opp_model)] if a.opp_model else [])
     procs.append((seat, subprocess.Popen(cmd, env=dict(os.environ, OMP_NUM_THREADS='1'), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)))
 tot = {0: [0, 0, 0], 1: [0, 0, 0]}; srch = chg = 0; errs = []; bd = [0, 0, 0, 0]   # Mediclius board: games, wins; without: games, wins
 for seat, pr in procs:
@@ -31,7 +37,8 @@ parts = []
 for seat, name in ((0, '1st'), (1, '2nd')):
     g, nw, sw = tot[seat]
     if g: parts.append(f'{name}: normal {100 * nw / g:.0f}% vs strong {100 * sw / g:.0f}% ({g} deals)')
-msg = (f'strong-opponent test {model} ({step / 1e6:.1f}M) vs {a.opp}: ' + ' | '.join(parts) +
+vs = f'{a.opp} (fixed opponent model {os.path.basename(a.opp_model)})' if a.opp_model else a.opp
+msg = (f'strong-opponent test {model} ({step / 1e6:.1f}M) vs {vs}: ' + ' | '.join(parts) +
        f' | opponent searched {srch} decisions, changed {chg}' +
        (f' | ROLAD 1st vs strong, turn-1 board with Mediclius: won {bd[1]}/{bd[0]}, without: won {bd[3]}/{bd[2]}' if bd[0] + bd[2] else '')) if parts else f'strong-opponent test vs {a.opp} failed: ' + ' / '.join(errs[:1])
 print(msg); hubc.log(a.who, msg)

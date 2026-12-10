@@ -17,6 +17,7 @@ p.add_argument('--rolad-seat', type=int, default=0, help='0 = ROLAD goes first, 
 p.add_argument('--games', type=int, default=50); p.add_argument('--run', required=True)
 p.add_argument('--k', type=int, default=4); p.add_argument('--extra', type=int, default=2); p.add_argument('--plan-turns', type=int, default=2)
 p.add_argument('--seed', type=int, default=1); p.add_argument('--out', default=None); p.add_argument('--max-steps', type=int, default=3000)
+p.add_argument('--opp-model', default=None, help='a FIXED model for the opponent (its moves, its search and its judging); default: the same model for both sides')
 a = p.parse_args()
 import ygoenv
 from ygoenv.ygopro import ygopro_ygoenv as YCORE
@@ -26,6 +27,10 @@ init_ygopro('YGOPro-v1', 'english', os.path.join(a.run, 'decks'), os.path.join(a
 torch.set_num_threads(int(os.environ.get('OMP_NUM_THREADS', 1)))
 ck = torch.load(a.model, map_location='cpu', weights_only=False)
 m = RNNAgent(); m.load_state_dict(ck['model'] if 'model' in ck else ck, strict=False); m.eval()
+OM = None   # Dec 10: optional fixed opponent model, so ROLAD's progress can be measured against an opponent that doesn't change
+if a.opp_model:
+    ck2 = torch.load(a.opp_model, map_location='cpu', weights_only=False)
+    OM = RNNAgent(); OM.load_state_dict(ck2['model'] if 'model' in ck2 else ck2, strict=False); OM.eval()
 K = ('cards_', 'global_', 'actions_', 'h_actions_')
 RS = a.rolad_seat; OS = 1 - RS
 d1, d2 = (a.rolad, a.opp) if RS == 0 else (a.opp, a.rolad)
@@ -59,10 +64,20 @@ def stack(obs_list): return {k: torch.from_numpy(np.concatenate([ob[k] for ob in
 def cat_mem(ms): return (tuple(torch.cat([x[0][i] for x in ms]) for i in range(2)), tuple(torch.cat([x[1][i] for x in ms]) for i in range(2)))
 
 
-def forward(obs_list, mems, mains):
+def _step(model_, ob, mems, mains):
     with torch.no_grad():
-        (n1, n2), lg, v, _ = m.step(stack(obs_list), *cat_mem(mems), torch.tensor(mains), torch.zeros(len(obs_list), dtype=torch.bool))
-    return [((n1[0][i:i + 1], n1[1][i:i + 1]), (n2[0][i:i + 1], n2[1][i:i + 1])) for i in range(len(obs_list))], lg, v
+        (n1, n2), lg, v, _ = model_.step(ob, *cat_mem(mems), torch.tensor(mains), torch.zeros(len(mems), dtype=torch.bool))
+    return [((n1[0][i:i + 1], n1[1][i:i + 1]), (n2[0][i:i + 1], n2[1][i:i + 1])) for i in range(len(mems))], lg, v
+
+
+def forward(obs_list, mems, mains):
+    """one model: as before. With --opp-model each model keeps its own memory of the whole game (mem = (ROLAD model's, opponent
+    model's)); moves come from the side to move's own model and values (used only by the opponent's search) from the opponent's model"""
+    ob = stack(obs_list)
+    if OM is None: return _step(m, ob, mems, mains)
+    nR, lgR, _ = _step(m, ob, [x[0] for x in mems], mains)
+    nO, lgO, vO = _step(OM, ob, [x[1] for x in mems], mains)
+    return [(x, y) for x, y in zip(nR, nO)], torch.where(torch.tensor(mains)[:, None], lgR, lgO), vO
 
 
 nleg = lambda o: max(1, int((o['actions_'][0][:, 3] != 0).sum()))
@@ -96,7 +111,7 @@ def search(seed, prefix, o, mem, tp):
 
 
 def play(seed, strong):
-    e, o, inf = fresh(seed, 0); mem = ((z(), z()), (z(), z())); prefix = []; searched = changed = 0; board = None
+    e, o, inf = fresh(seed, 0); mem = ((z(), z()), (z(), z())) if OM is None else (((z(), z()), (z(), z())), ((z(), z()), (z(), z()))); prefix = []; searched = changed = 0; board = None
     for _ in range(a.max_steps):
         tp = int(inf['to_play'][0]); nl = nleg(o)
         if strong and tp == OS and turn(o) <= a.plan_turns and nl > 1:
@@ -122,7 +137,7 @@ for g in range(a.games):
     res.append(row)
     if out: out.write(json.dumps(row) + '\n'); out.flush()
 nw = np.mean([r['normal'] for r in res]) if res else float('nan'); sw = np.mean([r['strong'] for r in res]) if res else float('nan')
-print('STRONG ' + json.dumps(dict(opp=a.opp, rolad_first=RS == 0, games=len(res), normal=round(float(nw), 3), strong=round(float(sw), 3),
+print('STRONG ' + json.dumps(dict(opp=a.opp, opp_model=os.path.basename(a.opp_model) if a.opp_model else None, rolad_first=RS == 0, games=len(res), normal=round(float(nw), 3), strong=round(float(sw), 3),
                                   searched=int(sum(r['searched'] for r in res)), changed=int(sum(r['changed'] for r in res)),
                                   # ROLAD going first: strong games split by whether its turn-1 board (after the opponent's searched interruptions) had Mediclius
                                   medi_g=int(sum(r.get('medi_s', 0) for r in res)), medi_w=int(sum(r['strong'] for r in res if r.get('medi_s'))),
