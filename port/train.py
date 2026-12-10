@@ -67,6 +67,31 @@ from ygoai.utils import init_ygopro
 
 os.makedirs(args.ckpt_dir, exist_ok=True)
 LOG = open(os.path.join(args.ckpt_dir, 'train-gpu.log'), 'a', buffering=1)
+# Dec 9 (Belal: speed training up): optional speed settings in <ckpt-dir>/speed.json, e.g. {"amp": "bf16", "overlap": true}.
+#   amp: the card-reading part of the network (the encoder, most of the maths) runs in bfloat16 on the graphics card; memory,
+#        move choice and value stay float32. overlap: a separate process (actor.py) plays the next batch while this one learns.
+# No file (the cloud trainer) = both off. Editing the file restarts the trainer (like a code update) so changes take effect.
+SPEED_PATH = os.path.join(args.ckpt_dir, 'speed.json')
+try:
+    SPEED = json.load(open(SPEED_PATH)) if os.path.exists(SPEED_PATH) else {}
+except Exception:
+    SPEED = {}
+SPEED_MTIME = os.path.getmtime(SPEED_PATH) if os.path.exists(SPEED_PATH) else None
+AMP = SPEED.get('amp') == 'bf16' and dev.type == 'cuda'
+if AMP and not (hasattr(torch.cuda, 'is_bf16_supported') and torch.cuda.is_bf16_supported()):
+    AMP = False
+OVERLAP = bool(SPEED.get('overlap'))
+
+
+def amp_wrap(m):
+    """run m.encoder under bfloat16 autocast; its outputs go back to float32 for the memory and heads"""
+    enc = m.encoder; f = enc.forward
+    def fwd(*a, **k):
+        with torch.autocast(device_type=dev.type, dtype=torch.bfloat16):
+            out = f(*a, **k)
+        return tuple(x.float() if torch.is_tensor(x) and x.is_floating_point() else x for x in out)
+    enc.forward = fwd
+    return m
 def log(*a):
     s = time.strftime('%Y-%m-%d %H:%M:%S ') + ' '.join(str(x) for x in a)
     print(s, flush=True); LOG.write(s + '\n')
@@ -150,7 +175,10 @@ try:
 except Exception:
     pass
 log(f'START from {os.path.basename(start_from)} at {global_step:,} moves | device {dev}'
-    + (f' ({torch.cuda.get_device_name(0)})' if dev.type == 'cuda' else ''))
+    + (f' ({torch.cuda.get_device_name(0)})' if dev.type == 'cuda' else '')
+    + (f' | speed: amp {"bf16" if AMP else "off"}, overlap {"on" if OVERLAP else "off"}' if SPEED else ''))
+if SPEED.get('amp') and not AMP: log('speed.json asks for amp but bfloat16 is not available here - amp off')
+if AMP: amp_wrap(model)
 
 # ---------- environments (random deck pairs from the deck folder, self-play) ----------
 deck, deck_names = init_ygopro('YGOPro-v1', 'english', args.deck, args.code_list, return_deck_names=True)
@@ -181,6 +209,9 @@ def make(n, d1, d2, th, seed):
 seed0 = args.seed or int(time.time()) % 100000
 if args.focus_deck:
     assert args.focus_deck in deck_names, f'{args.focus_deck} not in {deck_names}'
+if OVERLAP:
+    envs = None   # actor.py runs the training games
+elif args.focus_deck:
     h = N // 2; th = max(1, threads // 2)
     envs = MultiEnv([make(h, args.focus_deck, deck, th, seed0), make(N - h, deck, args.focus_deck, th, seed0 + 1)], [h, N - h])
 else:
@@ -235,6 +266,7 @@ else:   # first run with self-tests: the starting model is the first 'best' (sav
     best.load_state_dict({k: v.detach().cpu() for k, v in model.state_dict().items()}, strict=False); best_step = global_step
     torch.save({'model': {k: v.detach().cpu() for k, v in model.state_dict().items()}, 'global_step': global_step}, best_path)
 best.to(dev).eval()
+if AMP: amp_wrap(best)
 eval_envs = None
 
 
@@ -388,7 +420,16 @@ except Exception:
 _last_err = [0]
 
 
+ACTOR_ERR = {'n': None, 'last': ''}
+
+
 def engine_err_note():
+    if OVERLAP:
+        if ACTOR_ERR['n'] is None: return ''
+        n = ACTOR_ERR['n']
+        if n != _last_err[0]:
+            log(f'ENGINE ERROR (game ended, {n} so far): {ACTOR_ERR["last"]}'); _last_err[0] = n
+        return f' engine_err={n}'
     if _YC is None or not hasattr(_YC, 'engine_errors'): return ''
     n = int(_YC.engine_errors())
     if n != _last_err[0]:
@@ -455,60 +496,111 @@ def bc_update(buf=None, coef=None, batches=None, stats=None):
 
 # ---------- main loop ----------
 main_player = np.concatenate([np.zeros(N // 2, np.int64), np.ones(N - N // 2, np.int64)]); np.random.shuffle(main_player)
-next_obs, info = envs.reset()
-next_to_play = info['to_play']; next_done = np.zeros(N, bool)
-r1, r2 = model.init_rnn_state(N, dev), model.init_rnn_state(N, dev)
+ACTOR = None
+if OVERLAP:
+    import subprocess, pickle, atexit
+    _aerr = open(os.path.join(args.ckpt_dir, 'actor-err.log'), 'a', buffering=1)
+    ACTOR = subprocess.Popen([sys.executable, '-u', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'actor.py')],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=_aerr, cwd=os.getcwd())
+    def _actor_stop():
+        try: ACTOR.kill()
+        except Exception: pass
+    atexit.register(_actor_stop)
+    def actor_send(msg):
+        pickle.dump(msg, ACTOR.stdin, protocol=pickle.HIGHEST_PROTOCOL); ACTOR.stdin.flush()
+    def actor_read():
+        try:
+            return pickle.load(ACTOR.stdout)
+        except Exception as e:
+            return ('error', f'actor process ended ({repr(e)[:120]}; exit code {ACTOR.poll()}) - see actor-err.log')
+    actor_send(('init', dict(device=str(dev), seed=args.seed or int(time.time()) % 100000, engine_update=False, cwd=os.getcwd(),
+                             deck=args.deck, code_list=args.code_list, N=N, T=T, max_options=args.max_options, n_history_actions=args.n_history_actions,
+                             threads=threads, seed0=seed0, focus_deck=args.focus_deck, amp=AMP, main_player=main_player.tolist(),
+                             hide_card_ids=bool(args.hide_card_ids), sil=sil is not None)))
+    m0 = actor_read()
+    if m0[0] != 'ready':
+        log('actor (play process) failed to start:', str(m0)[:300]); sys.exit(3)
+    actor_send(('weights', {k: v.detach().cpu() for k, v in model.state_dict().items()}, 1))
+    log('play-and-learn overlap on: actor.py plays the next batch while this process learns')
+else:
+    next_obs, info = envs.reset()
+    next_to_play = info['to_play']; next_done = np.zeros(N, bool)
+    r1, r2 = model.init_rnn_state(N, dev), model.init_rnn_state(N, dev)
 t_start = time.time(); last_save = global_step; last_eval = global_step; update = 0; skipped = 0
 ep_len = np.zeros(N, np.int64); done_lens = []; n_games = 0
 stats = []
 while global_step < args.total_steps:
     update += 1; t0 = time.time()
-    init_r1 = tuple(x.clone() for x in r1); init_r2 = tuple(x.clone() for x in r2)
-    obs_buf = {k: [] for k in OBS_KEYS}; dones_b, mains_b, acts_b, logp_b, rew_b, nd_b = [], [], [], [], [], []; mem_b, seat_b, fin_b = [], [], []
-    model.eval()
-    with torch.no_grad():
-        for k in range(T):
-            main = next_to_play == main_player
-            o = to_dev(next_obs)
-            if sil is not None:
-                mt = torch.from_numpy(main).to(dev)[:, None]
-                mem_b.append(torch.cat([torch.where(mt, r1[0], r2[0]), torch.where(mt, r1[1], r2[1])], -1)); seat_b.append(next_to_play.copy())
-            (r1, r2), logits, value, _ = model.step(o, r1, r2, torch.from_numpy(main).to(dev), torch.from_numpy(next_done).to(dev))
-            logits = logits.float()
-            if not torch.isfinite(logits).all():
-                log('non-finite move scores during play - stopping so nothing broken gets saved'); sys.exit(3)
-            g = -torch.log(-torch.log(torch.rand_like(logits).clamp_(1e-20, 1.0)))
-            act = (logits + g).argmax(-1)
-            lp = F.log_softmax(logits, -1).gather(1, act[:, None])[:, 0]
-            for kk in OBS_KEYS: obs_buf[kk].append(o[kk])
-            dones_b.append(next_done.copy()); mains_b.append(main); acts_b.append(act); logp_b.append(lp)
-            next_obs, reward, term, trunc, info = envs.step(act.cpu().numpy().astype(np.int32))
-            next_done = np.logical_or(term, trunc); next_to_play = info['to_play']
-            rew_b.append(reward.astype(np.float32)); nd_b.append(next_done.copy())
-            ep_len += 1
-            if next_done.any():
-                done_lens += list(ep_len[next_done]); n_games += int(next_done.sum()); ep_len[next_done] = 0
+    if OVERLAP:   # the batch the actor played while the last update was learning (one update older); send it the new weights
+        msg = actor_read()
+        if msg[0] != 'rollout':
+            log('actor (play process) problem:', str(msg[1])[:300], '- saving and restarting'); save(); sys.exit(3)
+        R = msg[1]
+        actor_send(('weights', {k: v.detach().cpu() for k, v in model.state_dict().items()}, update + 1))
+        init_r1 = tuple(torch.from_numpy(x).to(dev) for x in R['init_r1']); init_r2 = tuple(torch.from_numpy(x).to(dev) for x in R['init_r2'])
+        obs_all = {k: torch.from_numpy(v).to(dev) for k, v in R['obs'].items()}
+        global_step += N * T
+        done_lens += R['done_lens']; n_games += R['n_games']
+        ACTOR_ERR['n'] = R['engine_errors']; ACTOR_ERR['last'] = R['last_engine_error']
+        if sil is not None:
+            sil.add_rollout(update, R['obs'], R['mem'], R['acts'], R['seats'], ~R['dones'])
+            for (k_end, i, win) in R['fin']:
+                mine = [(r, t, sseat) for (r, t, sseat) in sil.pending[i] if r < update or t <= k_end]
+                later = [(r, t, sseat) for (r, t, sseat) in sil.pending[i] if r == update and t > k_end]
+                sil.pending[i] = mine; sil.finish(i, win); sil.pending[i] = later
+        dones = torch.from_numpy(R['dones']).to(dev); mains = torch.from_numpy(R['mains']).to(dev)
+        acts = torch.from_numpy(R['acts']).to(dev); old_logp = torch.from_numpy(R['logp']).to(dev)
+        rewards = R['rewards']; next_dones = R['next_dones']; mains_np = R['mains']
+        next_to_play = R['next_to_play']; next_obs = R['next_obs']
+        t_roll = time.time() - t0   # time spent waiting for the actor (near 0 when play is fully hidden behind learning)
+    if not OVERLAP:   # play the batch here, then learn from it (the cloud trainer, and the PC without overlap)
+        init_r1 = tuple(x.clone() for x in r1); init_r2 = tuple(x.clone() for x in r2)
+        obs_buf = {k: [] for k in OBS_KEYS}; dones_b, mains_b, acts_b, logp_b, rew_b, nd_b = [], [], [], [], [], []; mem_b, seat_b, fin_b = [], [], []
+        model.eval()
+        with torch.no_grad():
+            for k in range(T):
+                main = next_to_play == main_player
+                o = to_dev(next_obs)
                 if sil is not None:
-                    tp_prev = seat_b[-1]
-                    for i in np.nonzero(next_done)[0]:
-                        fin_b.append((k, i, int(tp_prev[i]) if reward[i] > 0 else 1 - int(tp_prev[i])))
-    global_step += N * T
-    if sil is not None:   # hand this rollout to the self-imitation buffer; finished games release their winners' moves
-        obs_cpu = {kk: torch.stack(v).cpu().numpy() for kk, v in obs_buf.items()}
-        sil.add_rollout(update, obs_cpu, torch.stack(mem_b).cpu().numpy(), torch.stack(acts_b).cpu().numpy(), np.stack(seat_b), ~np.stack(dones_b))
-        # pending entries were added for the whole rollout; games that ended mid-rollout must only keep their own steps
-        for (k_end, i, win) in fin_b:
-            mine = [(r, t, sseat) for (r, t, sseat) in sil.pending[i] if r < update or t <= k_end]
-            later = [(r, t, sseat) for (r, t, sseat) in sil.pending[i] if r == update and t > k_end]
-            sil.pending[i] = mine; sil.finish(i, win); sil.pending[i] = later
-    t_roll = time.time() - t0
+                    mt = torch.from_numpy(main).to(dev)[:, None]
+                    mem_b.append(torch.cat([torch.where(mt, r1[0], r2[0]), torch.where(mt, r1[1], r2[1])], -1)); seat_b.append(next_to_play.copy())
+                (r1, r2), logits, value, _ = model.step(o, r1, r2, torch.from_numpy(main).to(dev), torch.from_numpy(next_done).to(dev))
+                logits = logits.float()
+                if not torch.isfinite(logits).all():
+                    log('non-finite move scores during play - stopping so nothing broken gets saved'); sys.exit(3)
+                g = -torch.log(-torch.log(torch.rand_like(logits).clamp_(1e-20, 1.0)))
+                act = (logits + g).argmax(-1)
+                lp = F.log_softmax(logits, -1).gather(1, act[:, None])[:, 0]
+                for kk in OBS_KEYS: obs_buf[kk].append(o[kk])
+                dones_b.append(next_done.copy()); mains_b.append(main); acts_b.append(act); logp_b.append(lp)
+                next_obs, reward, term, trunc, info = envs.step(act.cpu().numpy().astype(np.int32))
+                next_done = np.logical_or(term, trunc); next_to_play = info['to_play']
+                rew_b.append(reward.astype(np.float32)); nd_b.append(next_done.copy())
+                ep_len += 1
+                if next_done.any():
+                    done_lens += list(ep_len[next_done]); n_games += int(next_done.sum()); ep_len[next_done] = 0
+                    if sil is not None:
+                        tp_prev = seat_b[-1]
+                        for i in np.nonzero(next_done)[0]:
+                            fin_b.append((k, i, int(tp_prev[i]) if reward[i] > 0 else 1 - int(tp_prev[i])))
+        global_step += N * T
+        if sil is not None:   # hand this rollout to the self-imitation buffer; finished games release their winners' moves
+            obs_cpu = {kk: torch.stack(v).cpu().numpy() for kk, v in obs_buf.items()}
+            sil.add_rollout(update, obs_cpu, torch.stack(mem_b).cpu().numpy(), torch.stack(acts_b).cpu().numpy(), np.stack(seat_b), ~np.stack(dones_b))
+            # pending entries were added for the whole rollout; games that ended mid-rollout must only keep their own steps
+            for (k_end, i, win) in fin_b:
+                mine = [(r, t, sseat) for (r, t, sseat) in sil.pending[i] if r < update or t <= k_end]
+                later = [(r, t, sseat) for (r, t, sseat) in sil.pending[i] if r == update and t > k_end]
+                sil.pending[i] = mine; sil.finish(i, win); sil.pending[i] = later
+        t_roll = time.time() - t0
 
     # ----- learn -----
     model.train(); t1 = time.time()
-    obs_all = {k: torch.stack(v) for k, v in obs_buf.items()}               # (T, N, ...)
-    dones = torch.from_numpy(np.stack(dones_b)).to(dev); mains = torch.from_numpy(np.stack(mains_b)).to(dev)
-    acts = torch.stack(acts_b); old_logp = torch.stack(logp_b)
-    rewards = np.stack(rew_b); next_dones = np.stack(nd_b); mains_np = np.stack(mains_b)
+    if not OVERLAP:
+        obs_all = {k: torch.stack(v) for k, v in obs_buf.items()}               # (T, N, ...)
+        dones = torch.from_numpy(np.stack(dones_b)).to(dev); mains = torch.from_numpy(np.stack(mains_b)).to(dev)
+        acts = torch.stack(acts_b); old_logp = torch.stack(logp_b)
+        rewards = np.stack(rew_b); next_dones = np.stack(nd_b); mains_np = np.stack(mains_b)
     next_main = torch.from_numpy(main_player == next_to_play).to(dev)
     nobs = to_dev(next_obs)
     upd = []
@@ -574,6 +666,8 @@ while global_step < args.total_steps:
         log('stop requested - saving and exiting'); break
     if args.self_update and os.path.getmtime(os.path.abspath(__file__)) != MY_MTIME:
         save(); log('train.py changed on disk - saved, restarting with the new version'); sys.exit(3)
+    if args.self_update and (os.path.getmtime(SPEED_PATH) if os.path.exists(SPEED_PATH) else None) != SPEED_MTIME:
+        save(); log('speed.json changed - saved, restarting with the new speed settings'); sys.exit(3)
     if args.self_update and DECK_SIG is not None and deck_sig() not in (None, DECK_SIG):
         save(); log('decks or code list changed on disk - saved, restarting to load them'); sys.exit(3)
 save(final=True)

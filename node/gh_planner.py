@@ -3,7 +3,10 @@
 import os, sys, time, glob, subprocess, argparse, re
 sys.path.insert(0, os.path.dirname(__file__)); import hubc
 p = argparse.ArgumentParser(); p.add_argument('--run', required=True); p.add_argument('--minutes', type=float, default=330); p.add_argument('--who', default='gh-planner')
-p.add_argument('--parallel', type=int, default=4); p.add_argument('--traj-rounds', type=int, default=4, help='whole-turn tries per deal = rounds x 7 (Dec 5: 4 = 28 tries, was 2 = 14)'); p.add_argument('--flex', type=int, default=0, help='1 = this machine also becomes the cloud trainer whenever nobody holds the training lease (PC off)')
+p.add_argument('--parallel', type=int, default=4); p.add_argument('--traj-rounds', type=int, default=4, help='whole-turn tries per deal = rounds x (k+extra+1) (Dec 9: 4 x 10 = 40 tries; Dec 5: 4 x 7 = 28)')
+# Dec 9 (Belal: deeper planning): 6 top + 3 random candidates per decision (was 4 + 2); 32 machines make more games than the PC takes in, so spend it on better ones
+p.add_argument('--k', type=int, default=6); p.add_argument('--extra', type=int, default=3)
+p.add_argument('--flex', type=int, default=0, help='1 = this machine also becomes the cloud trainer whenever nobody holds the training lease (PC off)')
 a = p.parse_args(); T0 = time.time(); WHO = a.who
 RUN = os.path.abspath(a.run); CK = os.path.join(RUN, 'ck'); os.makedirs(os.path.join(CK, 'search'), exist_ok=True)
 cur = None
@@ -22,7 +25,7 @@ port = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 env = dict(os.environ); env.pop('HUB_URL', None)   # the planner itself never needs the hub
 def start_planner():
     return subprocess.Popen([sys.executable, os.path.join(port, 'search_worker.py'), '--deck', os.path.join(RUN, 'decks'), '--code-list', os.path.join(RUN, 'code_list_ours.txt'),
-                             '--ckpt-dir', CK, '--device', 'cpu', '--parallel', str(a.parallel), '--traj-rounds', str(a.traj_rounds), '--seed', str((int(time.time() * 1000) + hash(WHO)) % 2**31)], cwd=RUN, env=env, start_new_session=True)
+                             '--ckpt-dir', CK, '--device', 'cpu', '--parallel', str(a.parallel), '--traj-rounds', str(a.traj_rounds), '--k', str(a.k), '--extra', str(a.extra), '--seed', str((int(time.time() * 1000) + hash(WHO)) % 2**31)], cwd=RUN, env=env, start_new_session=True)
 def stop_planner(p):
     """stop the planner and its worker process (the whole process group), so a trainer on this machine gets every core"""
     import signal

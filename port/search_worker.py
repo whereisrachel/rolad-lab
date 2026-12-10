@@ -63,6 +63,19 @@ try:
         import fcntl; fcntl.flock(_lockf.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
 except OSError:
     print('another search worker is already running - exiting'); sys.exit(0)
+# Dec 9 (Belal: speed training up): while <ckpt-dir>/search-worker.off exists this worker plans nothing and leaves the PC to the
+# trainer - the cloud planners now make more practice games than the PC takes in. It only keeps the search folder trimmed
+# (the cloud shards keep arriving) and goes back to planning when the file is deleted or this file is updated.
+_OFF = os.path.join(a.ckpt_dir, 'search-worker.off')
+if os.path.exists(_OFF):
+    _me = os.path.getmtime(os.path.abspath(__file__)); _sd = os.path.join(a.ckpt_dir, 'search')
+    print(time.strftime('%Y-%m-%d %H:%M:%S ') + 'paused (search-worker.off exists): not planning, only trimming the search folder', flush=True)
+    while os.path.exists(_OFF) and os.path.getmtime(os.path.abspath(__file__)) == _me:
+        for _f in sorted(glob.glob(os.path.join(_sd, 'shard_*.npz')))[:-a.keep_shards]:
+            try: os.remove(_f)
+            except OSError: pass
+        time.sleep(60)
+    print(time.strftime('%Y-%m-%d %H:%M:%S ') + 'pause ended - restarting', flush=True); sys.exit(0)
 # crash capture: native crashes (engine / graphics driver) and Python errors go to files that are appended, never overwritten
 import faulthandler, traceback, atexit
 _crashf = open(os.path.join(a.ckpt_dir, 'search-worker-crash.log'), 'a', buffering=1)
