@@ -46,6 +46,14 @@ p.add_argument('--device', default='auto'); p.add_argument('--seed', type=int, d
 p.add_argument('--keep-shards', type=int, default=400)
 p.add_argument('--traj-every', type=int, default=2, help='every Nth batch uses whole-turn sampling: N tries of the whole planned turn, keep the best (0 = off)')
 p.add_argument('--traj-temp', type=float, default=1.0); p.add_argument('--traj-rounds', type=int, default=2, help='tries per deal = rounds x (k+extra+1)'); p.add_argument('--traj-playout', type=int, default=1, help='1 = finish each try to the end of the game (both sides top move) and judge by the result')
+# Dec 13 (Belal: "I want hands scored on real gameplay. Its guess means nothing"): real-game line tests. Every Nth whole-turn
+# batch (default 2: 1 in 4 batches with --traj-every 2; measured ~15-20% of planning time) takes, for each deal, the top-move line plus a few other lines from its tries and
+# plays each one to the end of the game several more times (the planned turn exactly as tried, then both sides pick moves at
+# --real-temp so the games differ). The line that wins most is learned; the model's own guess is not used.
+p.add_argument('--real-every', type=int, default=2, help='every Nth whole-turn batch scores lines on real games (0 = off)')
+p.add_argument('--real-lines', type=int, default=4, help='lines tested per deal: the top-move line + N-1 others')
+p.add_argument('--real-games', type=int, default=12, help='extra games per line (the try\'s own game also counts)')
+p.add_argument('--real-temp', type=float, default=0.5, help='move temperature for both sides after the planned turn in real games')
 p.add_argument('--second', type=int, default=1, help='1 = alternate: ROLAD first (plan its turn 1) / ROLAD second (plan its turn 2)')
 p.add_argument('--opp-plan', type=float, default=0.5, help='share of games that plan the opponent instead: its turn 1 when it goes first, '
                'its responses (hand traps) on ROLAD\'s turn 1 when it goes second - so the opponents learn to play like strong players')
@@ -174,7 +182,7 @@ class Game:
         if self.oplan: self.seat = 1 - self.dseat; self.target = 1   # planned side = the opponent, turn 1 (its combo, or its hand traps)
         else: self.seat = self.dseat; self.target = 1 if self.seat == 0 else 2
         self.env, self.obs, self.info = fresh(self.seed, self.opp, self.dseat, idx * (C + 1))
-        self.prefix = []; self.rec = []; self.changed = 0; self.done = False
+        self.prefix = []; self.rec = []; self.changed = 0; self.done = False; self.real = None
         z = lambda: torch.zeros(1, m.rnn_c, device=dev)
         self.mem = ((z(), z()), (z(), z()))
     @property
@@ -237,10 +245,11 @@ def plan_round(m, games):
         g.step(best, g.new_mem)
 
 
-def traj_round(m, games):
+def traj_round(m, games, real=False):
     """whole-turn sampling: for each game, replay the deal into C+1 envs; try 0 plays the model's top move all turn, the others
     sample moves (as in training). Each try is judged by how the game ends (rest of the game: both sides top move) plus the model's
-    own value at the end of the planned turn. The best try's moves become the training targets."""
+    own value at the end of the planned turn. The best try's moves become the training targets. real=True: lines are judged
+    on real games only (_real_games)."""
     N = C + 1; tries_all = []
     for rnd in range(max(1, a.traj_rounds)):
         rows = []   # dict per try
@@ -248,16 +257,93 @@ def traj_round(m, games):
             for j in range(N):
                 e, o, inf = fresh(g.seed, g.opp, g.dseat, g.idx * N + j)
                 for act in g.prefix: o, _, _, _, inf = e.step(np.array([act], np.int32))
-                rows.append(dict(gi=gi, j=rnd * N + j, e=e, o=o, inf=inf, mem=g.mem, rec=[], ch=0, done=False, phase=0, vend=0.0, out=0.0, n=0))
+                rows.append(dict(gi=gi, j=rnd * N + j, e=e, o=o, inf=inf, mem=g.mem, rec=[], ch=0, done=False, phase=0, vend=0.0, out=0.0, n=0,
+                                 acts=[], real_end=False, end0=False))
         _run_tries(m, games, rows)
         for r in rows: r.pop('e'); r.pop('o'); r.pop('inf'); r.pop('mem')
         tries_all += rows
+    global real_sec
+    t_r = time.time(); tested = _real_games(m, games, tries_all) if real and a.traj_playout else {}; real_sec += time.time() - t_r
     for gi, g in enumerate(games):
+        if gi in tested:
+            b, g.real = tested[gi]
+            g.rec = b['rec']; g.changed = b['ch']; g.traj_best_j = b['j']; g.done = True; continue
         tries = [r for r in tries_all if r['gi'] == gi]
         score = [(r['out'] if a.traj_playout else 0.0) + 0.5 * r['vend'] + 1e-6 * rng.random() for r in tries]
         b = tries[int(np.argmax(score))]
         g.rec = b['rec']; g.changed = b['ch']; g.traj_best_j = b['j']; g.traj_gain = max(score) - score[0]
         g.done = True
+
+
+def _real_games(m, games, tries_all):
+    """Dec 13 (Belal): score lines on real games, not on the model's guess. Per deal: the top-move line (try 0) plus up to
+    real_lines-1 other distinct lines from the tries (lines that won their own game first, otherwise picked at random). Each is
+    played to the end of the game real_games more times: the planned turn is replayed exactly (both sides' moves as tried),
+    then both sides pick moves at real_temp so the games differ. The line with the most wins is learned (ties: random)."""
+    N = C + 1; pick = {}; jobs = []
+    for gi, g in enumerate(games):
+        tries = [r for r in tries_all if r['gi'] == gi]
+        habit = next(r for r in tries if r['j'] == 0)
+        shuffled = [tries[int(x)] for x in rng.permutation(len(tries))]
+        shuffled.sort(key=lambda r: 0 if (r['real_end'] and r['out'] > 0) else 1)   # winners of their own game first, random within
+        seen = {tuple(habit['acts'])}; lines = [habit]
+        for r in shuffled:
+            if len(lines) >= a.real_lines: break
+            key = tuple(r['acts'])
+            if key not in seen: seen.add(key); lines.append(r)
+        if len(lines) < 2: continue   # every try played the same line: nothing to compare
+        res = [[r['out'] if r['real_end'] else 0.0] for r in lines]   # each line's own game counts
+        pick[gi] = (lines, res)
+        for li, r in enumerate(lines):
+            if r['end0']: res[li] += [r['out']] * a.real_games   # the game ended during the planned turn: same result every time
+            else: jobs += [(gi, li)] * a.real_games
+    bad = 0
+    while jobs:   # waves of at most N games per deal, reusing the deal's N envs, so memory stays as before
+        wave, rest, used = [], [], {}
+        for jb in jobs:
+            if used.get(jb[0], 0) < N: wave.append(jb); used[jb[0]] = used.get(jb[0], 0) + 1
+            else: rest.append(jb)
+        jobs = rest; rows = []; slot = {}
+        for gi, li in wave:
+            g = games[gi]; s = slot.get(gi, 0); slot[gi] = s + 1
+            e, o, inf = fresh(g.seed, g.opp, g.dseat, g.idx * N + s)
+            for act in g.prefix: o, _, _, _, inf = e.step(np.array([act], np.int32))
+            rows.append(dict(gi=gi, li=li, e=e, o=o, inf=inf, mem=g.mem, force=pick[gi][0][li]['acts'], k=0, n=0, done=False, res=None))
+        _run_real(m, games, rows)
+        for r in rows:
+            if r['res'] is None: bad += 1
+            else: pick[r['gi']][1][r['li']].append(r['res'])
+    out = {}
+    for gi, (lines, res) in pick.items():
+        if os.environ.get('SW_DEBUG'): log('real games deal', gi, 'lines (try, results):', [(l['j'], ''.join('W' if x > 0 else ('L' if x < 0 else 'D') for x in rr)) for l, rr in zip(lines, res)], 'off track', bad)
+        bi = int(np.argmax([sum(x) + 1e-6 * rng.random() for x in res]))
+        wins = lambda x: (sum(1 for y in x if y > 0), len(x))
+        out[gi] = (lines[bi], dict(new=bi > 0 and sum(res[bi]) > sum(res[0]), tie=bi > 0 and sum(res[bi]) == sum(res[0]), habit=wins(res[0]), learned=wins(res[bi]), lines=len(lines), bad=bad if gi == min(pick) else 0))
+    return out
+
+
+def _run_real(m, games, rows):
+    for it in range(3200):
+        live = [r for r in rows if not r['done']]
+        if not live: break
+        tps = [int(r['inf']['to_play'][0]) for r in live]
+        spl, lgc, _ = forward(m, [r['o'] for r in live], [r['mem'] for r in live], [tp == games[r['gi']].seat for tp, r in zip(tps, live)])
+        for i, r in enumerate(live):
+            g = games[r['gi']]
+            if r['n'] > 1500: r['res'] = 0.0; r['done'] = True; continue   # very long game: a draw (no guessing)
+            nl = max(1, int((r['o']['actions_'][0][:, 3] != 0).sum()))
+            if r['k'] < len(r['force']):
+                act = r['force'][r['k']]; r['k'] += 1
+                if act >= nl: r['done'] = True; continue   # replay went off track (should not happen): not counted
+            else:
+                if r['k'] == len(r['force']) and int(r['o']['global_'][0][4]) <= g.target: r['done'] = True; continue   # off track: not counted
+                r['k'] += 1
+                act = int(torch.distributions.Categorical(logits=lgc[i, :nl] / a.real_temp).sample()) if (nl > 1 and a.real_temp > 0) else int(lgc[i].argmax())
+            r['mem'] = spl[i]
+            o, rw, te, tr, inf = r['e'].step(np.array([act], np.int32)); r['n'] += 1
+            r['o'], r['inf'] = o, inf
+            if te[0] or tr[0]:
+                r['res'] = 0.0 if rw[0] == 0 else (1.0 if (rw[0] > 0) == (tps[i] == g.seat) else -1.0); r['done'] = True
 
 
 def _run_tries(m, games, rows):
@@ -279,13 +365,14 @@ def _run_tries(m, games, rows):
                 if nl > 1:
                     r['rec'].append(({k: r['o'][k][0].copy() for k in K}, torch.cat([r['mem'][0][0], r['mem'][0][1]], -1)[0].cpu().numpy(), act))
                     if act != int(lgc[i].argmax()): r['ch'] += 1
+            if r['phase'] == 0: r['acts'].append(act)   # the whole planned turn (both sides), so real games can replay it exactly
             r['mem'] = spl[i]
             o, rw, te, tr, inf = r['e'].step(np.array([act], np.int32)); r['n'] += 1
             r['o'], r['inf'] = o, inf
             if te[0] or tr[0]:
                 res = 1.0 if (rw[0] > 0) == (tps[i] == g.seat) else -1.0
-                r['out'] = res
-                if r['phase'] == 0: r['vend'] = res
+                r['out'] = res; r['real_end'] = True
+                if r['phase'] == 0: r['vend'] = res; r['end0'] = True
                 r['done'] = True
 
 
@@ -299,7 +386,7 @@ def advance(m, games):
             g.step(int(lg[i].argmax()), split[i])
 
 
-nbatch = 0; traj_games = 0; traj_sampled_won = 0
+nbatch = 0; traj_games = 0; traj_sampled_won = 0; real_n = 0; real_new = 0; real_hw = [0, 0]; real_lw = [0, 0]; real_bad = 0; real_sec = 0.0; real_tie = 0
 restart_trainer_after_next_save()
 m, mname = newest_model(); opp_dec = 0; games_done = 0; shard = []; t0 = time.time(); ch_tot = 0; dec_tot = 0; gid = 0; last_shard = 0; last_reload = 0
 MY_MTIME = os.path.getmtime(os.path.abspath(__file__))
@@ -310,12 +397,19 @@ while games_done < a.max_games:
     try:
         batch = [Game(i, gid + i, m) for i in range(a.parallel)]; gid += a.parallel; nbatch += 1
         traj = a.traj_every > 0 and nbatch % a.traj_every == 0
+        real = traj and a.real_every > 0 and (nbatch // a.traj_every) % a.real_every == 0
         while True:
             advance(m, batch)
             at = [g for g in batch if not g.done and g.at_decision()]
             if not at: break
             if traj:
-                traj_round(m, at); traj_games += len(at); traj_sampled_won += sum(g.traj_best_j > 0 for g in at)
+                traj_round(m, at, real)
+                for g in at:
+                    if g.real:   # real-game hands are counted on their own, so the planner measure keeps its meaning
+                        real_n += 1; real_new += g.real['new']; real_tie += g.real['tie']; real_bad += g.real['bad']
+                        real_hw[0] += g.real['habit'][0]; real_hw[1] += g.real['habit'][1]; real_lw[0] += g.real['learned'][0]; real_lw[1] += g.real['learned'][1]
+                    else:
+                        traj_games += 1; traj_sampled_won += g.traj_best_j > 0
             else:
                 plan_round(m, at)
     except Exception as ex:
@@ -332,7 +426,7 @@ while games_done < a.max_games:
         for f in sorted(glob.glob(os.path.join(out_dir, 'shard_*.npz')))[:-a.keep_shards]:
             try: os.remove(f)
             except OSError: pass
-        log(f'{games_done} games planned | {dec_tot} decisions, planning changed {100 * ch_tot / max(dec_tot, 1):.0f}%' + (f' ({opp_dec} for the opponents)' if a.opp_plan else '') + f' | whole-turn tries: a sampled try beat the top-move try in {traj_sampled_won}/{traj_games} | {(time.time() - t0) / games_done:.1f}s per game | model {mname}' + (f' | engine errors {YCORE.engine_errors()} (last: {YCORE.last_engine_error()})' if hasattr(YCORE, 'engine_errors') and YCORE.engine_errors() else ''))
+        log(f'{games_done} games planned | {dec_tot} decisions, planning changed {100 * ch_tot / max(dec_tot, 1):.0f}%' + (f' ({opp_dec} for the opponents)' if a.opp_plan else '') + f' | whole-turn tries: a sampled try beat the top-move try in {traj_sampled_won}/{traj_games}' + (f' | real games: another line won more games than the top-move line in {real_new}/{real_n} hands, tied in {real_tie} (top-move line won {100 * real_hw[0] / max(real_hw[1], 1):.0f}% of {real_hw[1]} games, learned line {100 * real_lw[0] / max(real_lw[1], 1):.0f}% of {real_lw[1]})' + f', {100 * real_sec / max(time.time() - t0, 1):.0f}% of planning time' + (f', {real_bad} replays off track' if real_bad else '') if real_n else '') + f' | {(time.time() - t0) / games_done:.1f}s per game | model {mname}' + (f' | engine errors {YCORE.engine_errors()} (last: {YCORE.last_engine_error()})' if hasattr(YCORE, 'engine_errors') and YCORE.engine_errors() else ''))
         shard = []
     if os.path.getmtime(os.path.abspath(__file__)) != MY_MTIME:   # code updated: exit so the launcher restarts the new version
         log('search_worker.py changed on disk - restarting'); sys.exit(0)
