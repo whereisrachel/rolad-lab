@@ -286,6 +286,9 @@ def self_test():
     seat_new = np.array([i % 2 for i in range(E)])
     rn, rb = model.init_rnn_state(E, dev), best.init_rnn_state(E, dev)
     wins = []; steps = 0
+    # Dec 15 (Belal: review): which deck newest played in each game, so the score can be split into ROLAD play and opponent play
+    h_ = eval_envs.sizes[0] if isinstance(eval_envs, MultiEnv) else E
+    focus_seat = np.array([0 if i < h_ else 1 for i in range(E)]); side = []
     with torch.no_grad():
         while len(wins) < args.eval_games and steps < 20000:
             tp = info['to_play']; use_new = torch.from_numpy(tp == seat_new).to(dev)
@@ -303,11 +306,17 @@ def self_test():
             dn = np.logical_or(te, tr)
             for i in np.nonzero(dn)[0]:
                 win_seat = int(tp[i]) if r[i] > 0 else 1 - int(tp[i])
-                wins.append(win_seat == seat_new[i]); seat_new[i] = 1 - seat_new[i]
+                wins.append(win_seat == seat_new[i]); side.append(seat_new[i] == focus_seat[i]); seat_new[i] = 1 - seat_new[i]
             if dn.any():
                 dd = torch.from_numpy(dn).to(dev)[:, None]
                 rn = tuple(torch.where(dd, torch.zeros_like(x), x) for x in rn); rb = tuple(torch.where(dd, torch.zeros_like(x), x) for x in rb)
+    global self_test_split
+    w_, s_ = np.array(wins, bool), np.array(side, bool)
+    self_test_split = (float(w_[s_].mean()) if s_.any() else float('nan'), int(s_.sum()), float(w_[~s_].mean()) if (~s_).any() else float('nan'), int((~s_).sum())) if args.focus_deck and wins else None
     return float(np.mean(wins)) if wins else 0.5, len(wins)
+
+
+self_test_split = None
 
 
 def promote():
@@ -649,6 +658,7 @@ while global_step < args.total_steps:
         sc, ng = self_test()
         se = (sc * (1 - sc) / max(ng, 1)) ** 0.5
         msg = f'SELF-TEST newest ({global_step / 1e6:.1f}M) vs best ({best_step / 1e6:.1f}M): {100 * sc:.1f}% +/- {100 * se:.1f} over {ng} games ({time.time() - te0:.0f}s)'
+        if self_test_split: msg += f' [newest as {args.focus_deck} {100 * self_test_split[0]:.1f}% of {self_test_split[1]}, as the opponent deck {100 * self_test_split[2]:.1f}% of {self_test_split[3]}]'
         if sc >= args.promote_at:
             promote(); msg += ' -> newest is the new best'
         elif args.rollback_below and sc < args.rollback_below:   # clearly worse than its own best: go back to best
