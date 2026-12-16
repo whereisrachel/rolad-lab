@@ -148,7 +148,9 @@ the `[[Card Name]]` chip markup). Changes:
   lab files go (old versions stay in the artifact's history). Upload the data in several calls if needed (≤64 MB, ≤256 files
   per call; later calls use `mode: "patch"`).
 - If you don't have those tools: commit the finished site (index.html + data files) to a new branch `guide-site` in the repo
-  (folder `site/`), and tell Belal it's ready to publish; the claude.ai chat can publish it from there.
+  (folder `site/`), and tell Belal it's ready to publish; the claude.ai chat can publish it from there. (GitHub Pages is also
+  on for this repo, building from `main` — `gh api repos/whereisrachel/rolad-lab/pages` shows the folder — if Belal would
+  rather open it there; ask him first, Pages makes it public.)
 - Open the published page and check on a narrow (phone) width: 20 random hands show a line, end board and hand; a few known
   hands from `parse.py` match exactly; the guide numbers add up; nothing logs errors in the console.
 
