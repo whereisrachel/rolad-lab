@@ -1,0 +1,66 @@
+# Hand helper lines (Dec 15, Belal: "updated guide with the full hand helper"): the best model's turn-1 line for every
+# distinct opening hand of final-br. Manual only. Each job runs 4 processes (4 vCPU runners: the repo is public).
+# Inputs: jobs = JSON list of job numbers, e.g. "[0,1,2,3,4]"; total = how many jobs share the hands (shards = total*4);
+# limit = stop after this many hands per process (0 = no limit); todo = optional path (in branch ygoai) to a file of
+# hand indices to run (for re-runs); model = file in branch ygoai-panel; minutes = run time per job before uploading.
+name: ygo-handlines
+on:
+  workflow_dispatch:
+    inputs:
+      jobs: { default: '[0]' }
+      total: { default: '1' }
+      limit: { default: '0' }
+      todo: { default: '' }
+      model: { default: 'fixed/best-1037.1M.pt' }
+      minutes: { default: '320' }
+      wave: { default: 'w1' }
+jobs:
+  lines:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix: { k: '${{ fromJSON(inputs.jobs) }}' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: ygoai, path: code }
+      - uses: actions/checkout@v4
+        with: { ref: ygoai-runtime, path: rtpkg }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: |
+          mkdir rt && tar -xzf rtpkg/ygoai-runtime.tar.gz -C rt
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q numpy optree dm-env gym gymnasium msgpack packaging
+          curl -sSfL -o model.pt "https://raw.githubusercontent.com/${{ github.repository }}/ygoai-panel/${{ inputs.model }}"
+          python code/tools/handhelper/make_hands.py rt/run/decks/final-br.ydk hands.jsonl
+          nproc
+      - env:
+          PYTHONPATH: "${{ github.workspace }}/rt/ygo-agent:${{ github.workspace }}/rt/ygo-agent/ygoenv"
+          LD_LIBRARY_PATH: "${{ github.workspace }}/rt/lib"
+          PORT: "${{ github.workspace }}/code/port"
+          RUN: "${{ github.workspace }}/rt/run"
+          TODO: "${{ inputs.todo != '' && format('{0}/code/{1}', github.workspace, inputs.todo) || '' }}"
+        run: |
+          mkdir out
+          if [ "${{ inputs.limit }}" != "0" ]; then python - <<'PY'
+          import json, os
+          n = int("${{ inputs.limit }}") * 4 * int("${{ inputs.total }}")
+          lines = open('hands.jsonl').read().splitlines()[:n]
+          open('hands.jsonl', 'w').write('\n'.join(lines) + '\n')
+          PY
+          fi
+          T=$(( ${{ inputs.total }} * 4 ))
+          for j in 0 1 2 3; do
+            S=$(( ${{ matrix.k }} * 4 + j ))
+            timeout ${{ inputs.minutes }}m python code/tools/handhelper/runb.py model.pt hands.jsonl out/lines_${{ inputs.wave }}_$S.jsonl 12 $S $T > out/log_$S.txt 2>&1 &
+          done
+          wait || true
+          for f in out/lines_*.jsonl; do echo "$f $(wc -l < $f) hands"; done
+          gzip out/*.jsonl
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: handlines-${{ inputs.wave }}-${{ matrix.k }}
+          path: out/
+          retention-days: 14
