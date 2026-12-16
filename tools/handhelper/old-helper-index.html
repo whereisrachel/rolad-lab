@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ROLAD AI hand helper</title>
+<meta name="claude:search" content="A hand helper for a Yu-Gi-Oh! ROLAD Power Patron Fiendsmith deck. Pick five cards from the deck list and it shows the full turn-one line a self-learning AI played with that hand on the game engine, step by step, with the end board and the cards left in hand. Also deals random hands.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+:root{--bg:#eef0f5;--surface:#fff;--sunk:#e4e7ef;--ink:#151a2c;--muted:#596079;--line:#d3d7e3;--accent:#2f43c2;--accent-ink:#fff;--good:#1d7a4f;--warn:#a4620f;--bad:#b2333b;
+--c-eff:#c06f1e;--c-pen:#2a8f86;--c-rit:#3a6fc0;--c-ext:#8546b5;--c-link:#1f5a99;--c-spell:#11806a;--c-trap:#b13a76;
+--f-d:"Archivo","Arial Narrow",system-ui,sans-serif;--f-b:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--f-m:"IBM Plex Mono",ui-monospace,Menlo,monospace;--r:12px;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f121b;--surface:#171b28;--sunk:#1e2333;--ink:#e7e9f2;--muted:#9aa1b9;--line:#2b3146;--accent:#8d9cff;--accent-ink:#0f121b;--good:#5cc995;--warn:#e3a54f;--bad:#ef7c84;--c-eff:#e3913f;--c-pen:#4fc1b6;--c-rit:#6d9ae0;--c-ext:#b17fdc;--c-link:#5e95d4;--c-spell:#3fbf9e;--c-trap:#e06aa6;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f121b;--surface:#171b28;--sunk:#1e2333;--ink:#e7e9f2;--muted:#9aa1b9;--line:#2b3146;--accent:#8d9cff;--accent-ink:#0f121b;--good:#5cc995;--warn:#e3a54f;--bad:#ef7c84;--c-eff:#e3913f;--c-pen:#4fc1b6;--c-rit:#6d9ae0;--c-ext:#b17fdc;--c-link:#5e95d4;--c-spell:#3fbf9e;--c-trap:#e06aa6;color-scheme:dark}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--f-b);padding:0 16px 40px;overflow-x:clip}
+.wrap{max-width:860px;margin:0 auto;display:grid;gap:14px}
+h1,h2,h3{font-family:var(--f-d);font-stretch:85%;margin:0;line-height:1.15;text-wrap:balance}
+h1{font-size:clamp(28px,6.5vw,40px);font-weight:800}
+h3{font-size:18px}
+p{margin:0}
+.eyebrow{font:600 12px/1 var(--f-b);color:var(--muted)}
+header{padding:26px 0 4px;display:grid;gap:8px}
+header p{color:var(--muted);max-width:62ch}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:grid;gap:12px}
+.c{display:inline;padding:0 5px 0 6px;border-left:3px solid var(--k,var(--c-eff));background:color-mix(in srgb,var(--k,var(--c-eff)) 13%,transparent);border-radius:3px;font-weight:600;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.k-eff{--k:var(--c-eff)}.k-pen{--k:var(--c-pen)}.k-rit{--k:var(--c-rit)}.k-ext{--k:var(--c-ext)}.k-link{--k:var(--c-link)}.k-spell{--k:var(--c-spell)}.k-trap{--k:var(--c-trap)}
+.hand{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.slot{min-height:64px;border:1.5px dashed var(--line);border-radius:9px;display:flex;align-items:flex-end;padding:6px;font:600 12px/1.2 var(--f-b);background:var(--sunk);color:var(--muted);text-align:left;overflow-wrap:anywhere;cursor:pointer}
+.slot.full{border:0;border-top:5px solid var(--k);background:color-mix(in srgb,var(--k) 12%,var(--surface));color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button.btn{font:600 14px var(--f-b);border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:10px 13px;min-height:44px;cursor:pointer}
+button.btn.p{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+details.pick summary{cursor:pointer;font:600 14px var(--f-b);padding:4px 0}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin-top:8px}
+.pk{display:flex;justify-content:space-between;gap:6px;align-items:center;text-align:left;font:500 13px/1.25 var(--f-b);padding:8px;border-radius:7px;border:1px solid var(--line);border-left:4px solid var(--k);background:var(--surface);color:var(--ink);cursor:pointer;min-height:44px}
+.pk small{font-family:var(--f-m);color:var(--muted)}
+.pk[disabled]{opacity:.4;cursor:default}
+.note{font-size:13.5px;border-left:4px solid var(--good);padding:2px 0 2px 10px}
+.note.w{border-left-color:var(--warn)}
+.note.b{border-left-color:var(--bad)}
+ol.steps{list-style:none;margin:0;padding:0;display:grid;counter-reset:s}
+ol.steps>li{counter-increment:s;display:grid;grid-template-columns:28px 1fr;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+ol.steps>li:first-child{border-top:0}
+ol.steps>li::before{content:counter(s);width:24px;height:24px;border-radius:50%;background:var(--sunk);display:grid;place-items:center;font:500 12px var(--f-m);color:var(--muted)}
+ol.steps>li.end::before{content:"■"}
+.hd{font-weight:500}
+ul.sub{margin:4px 0 0;padding-left:16px;display:grid;gap:2px;font-size:13.5px;color:var(--muted)}
+.board{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:12px}
+.zone{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+.zone .eyebrow{width:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted)}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--k);margin-right:5px;vertical-align:-1px}
+.alts{display:flex;flex-wrap:wrap;gap:6px}
+.alts button{font:500 12.5px var(--f-b);border:1px solid var(--line);background:var(--sunk);color:var(--ink);border-radius:999px;padding:6px 11px;min-height:36px;cursor:pointer}
+.alts button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+footer{color:var(--muted);font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>ROLAD AI hand helper</h1>
+  <p>Pick your opening five. The helper shows the exact turn-1 line the self-learning AI (best model 691.9M) played with that hand on the engine, going first with no interruptions.</p>
+  <p class="eyebrow" id="stat">Loading the AI's lines…</p>
+</header>
+
+<div class="panel">
+  <div class="hand" id="hand"></div>
+  <div class="row">
+    <button class="btn p" id="dealp" type="button">Deal a hand the AI played</button>
+    <button class="btn" id="deal" type="button">Deal a random hand</button>
+    <button class="btn" id="clear" type="button">Clear</button>
+  </div>
+  <details class="pick"><summary>Add cards</summary><div class="pgrid" id="pick"></div></details>
+</div>
+
+<div class="panel" id="out" aria-live="polite"><p>Add cards to see the line.</p></div>
+<div class="legend"><span class="k-eff">Effect monster</span><span class="k-pen">Pendulum</span><span class="k-rit">Ritual</span><span class="k-link">Link</span><span class="k-ext">Other Extra Deck</span><span class="k-spell">Spell</span><span class="k-trap">Trap</span></div>
+<footer>Lines come straight from the engine's own menus as the AI played them. Nervedo's banish of the top 3 cards is random, so that part can differ in your game. No Pendulum Summons are used.</footer>
+</div>
+
+<script>
+{
+let D = null, hand = [], cur = 0;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nm = c => D.cards[c] ? D.cards[c][0] : String(c);
+const kd = c => D.cards[c] ? D.cards[c][1] : 'eff';
+const chipC = c => `<span class="c k-${kd(c)}">${esc(nm(c))}</span>`;
+const chipN = n => `<span class="c k-${D.kinds[n] || 'eff'}">${esc(n)}</span>`;
+const md = s => esc(s).replace(/\[\[(.+?)\]\]/g, (_, n) => chipN(n.replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#39;/g, "'")));
+const count = a => { const m = new Map(); for (const x of a) m.set(x, (m.get(x) || 0) + 1); return m; };
+const key = a => a.slice().sort((x, y) => x - y).join(',');
+let EX = new Map(), DECK = [], ORDER = [];
+
+function score(r) {
+  const mz = r[3]; return (mz.includes(4063756) ? 100 : 0) + mz.length * 10 + r[4].length * 3 + r[5].length;
+}
+function find() {
+  if (!hand.length) return [];
+  const H = count(hand), res = [];
+  if (hand.length === 5 && EX.has(key(hand))) res.push({ r: EX.get(key(hand)), exact: true });
+  for (const r of D.R) {
+    if (res.length && r === res[0].r) continue;
+    const U = count(r[1]); let ok = true;
+    for (const [c, v] of U) if ((H.get(c) || 0) < v) { ok = false; break; }
+    if (!ok) continue;
+    for (const c in r[2]) if ((D.deck[c] || 0) - (H.get(+c) || 0) < r[2][c]) { ok = false; break; }
+    if (ok) res.push({ r, exact: false });
+  }
+  const ex = res.filter(x => x.exact), rest = res.filter(x => !x.exact).sort((a, b) => score(b.r) - score(a.r) || b.r[1].length - a.r[1].length);
+  return ex.concat(rest).slice(0, 6);
+}
+function leftInHand(r) {
+  // end-of-turn hand of the played hand, with its unused cards swapped for yours
+  const endH = r[5].slice(), U = count(r[1]), orig = count(r[0]);
+  for (const [c, v] of U) orig.set(c, orig.get(c) - v);
+  for (const [c, v] of orig) for (let i = 0; i < v; i++) { const j = endH.indexOf(c); if (j >= 0) endH.splice(j, 1); }
+  const mine = count(hand); for (const [c, v] of U) mine.set(c, mine.get(c) - v);
+  for (const [c, v] of mine) for (let i = 0; i < v; i++) endH.push(c);
+  return endH;
+}
+function render() {
+  $('hand').innerHTML = Array.from({ length: 5 }, (_, i) => { const c = hand[i];
+    return c ? `<button class="slot full k-${kd(c)}" style="--k:var(--c-${kd(c)})" data-i="${i}" type="button" aria-label="Remove ${esc(nm(c))}">${esc(nm(c))}</button>` : `<div class="slot">empty</div>`; }).join('');
+  $('hand').querySelectorAll('.slot.full').forEach(b => b.onclick = () => { hand.splice(+b.dataset.i, 1); cur = 0; render(); });
+  const H = count(hand);
+  $('pick').querySelectorAll('.pk').forEach(b => { const c = +b.dataset.c, u = H.get(c) || 0; b.disabled = u >= D.deck[c] || hand.length >= 5; b.querySelector('small').textContent = `${u}/${D.deck[c]}`; });
+  const out = $('out');
+  if (!hand.length) { out.innerHTML = '<p>Add cards to see the line.</p>'; return; }
+  const res = find();
+  if (!res.length) { out.innerHTML = `<p class="note b">The AI hasn't played a hand with these cards yet${hand.length < 5 ? '. Add more cards.' : '.'}</p>`; return; }
+  if (cur >= res.length) cur = 0;
+  const x = res[cur], r = x.r, mine = count(hand), U = count(r[1]);
+  let extra = []; for (const [c, v] of mine) { const k = v - (U.get(c) || 0); for (let i = 0; i < k; i++) extra.push(c); }
+  const note = x.exact ? `<p class="note">The AI's own line for this exact hand.</p>`
+    : `<p class="note w">The AI's line from a hand with ${r[1].length} of your cards: ${r[1].map(chipC).join(' ')}. ${extra.length ? `It never needed the rest, so your ${extra.map(chipC).join(' ')} just stay${extra.length === 1 ? 's' : ''} in hand.` : ''}</p>`;
+  const steps = r[6].map(([h, s]) => { const t = D.S[h];
+    return `<li class="${t === 'End Phase' ? 'end' : ''}"><div><span class="hd">${md(t)}</span>${s.length ? `<ul class="sub">${s.map(i => `<li>${md(D.S[i])}</li>`).join('')}</ul>` : ''}</div></li>`; }).join('');
+  out.innerHTML = `${note}
+   ${res.length > 1 ? `<div class="alts">${res.map((y, i) => `<button type="button" data-i="${i}" class="${i === cur ? 'on' : ''}">${y.exact ? 'Exact hand' : 'Line ' + (i + 1)} · ${y.r[3].length} monsters${y.r[3].includes(4063756) ? ' · Mediclius' : ''}</button>`).join('')}</div>` : ''}
+   <ol class="steps">${steps}</ol>
+   <div class="board">
+     <div class="zone"><span class="eyebrow">End board: monsters</span>${r[3].map(chipC).join(' ') || '<span>none</span>'}</div>
+     <div class="zone"><span class="eyebrow">Spell/Trap and Pendulum Zones</span>${r[4].map(chipC).join(' ') || '<span>none</span>'}</div>
+     <div class="zone"><span class="eyebrow">Left in hand</span>${leftInHand(r).map(chipC).join(' ') || '<span>none</span>'}</div>
+   </div>`;
+  out.querySelectorAll('.alts button').forEach(b => b.onclick = () => { cur = +b.dataset.i; render(); });
+}
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+async function load() {
+  const res = await fetch('data.json'); const total = +res.headers.get('content-length') || 0;
+  const rd = res.body.getReader(); const parts = []; let got = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; $('stat').textContent = `Loading the AI's lines… ${(got / 1e6).toFixed(1)} MB`; }
+  D = JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+  for (const r of D.R) EX.set(key(r[0]), r);
+  for (const c in D.deck) for (let i = 0; i < D.deck[c]; i++) DECK.push(+c);
+  const rank = { eff: 0, pen: 1, rit: 2, spell: 3, trap: 4 };
+  ORDER = Object.keys(D.deck).map(Number).sort((a, b) => (rank[kd(a)] ?? 5) - (rank[kd(b)] ?? 5) || nm(a).localeCompare(nm(b)));
+  $('pick').innerHTML = ORDER.map(c => `<button class="pk" type="button" data-c="${c}" style="--k:var(--c-${kd(c)})"><span>${esc(nm(c))}</span><small></small></button>`).join('');
+  $('pick').querySelectorAll('.pk').forEach(b => b.onclick = () => { if (hand.length < 5) { hand.push(+b.dataset.c); cur = 0; render(); } });
+  $('stat').textContent = `${D.R.length.toLocaleString()} hands played by the AI so far`;
+  $('dealp').onclick = () => { hand = D.R[Math.floor(Math.random() * D.R.length)][0].slice(); cur = 0; render(); };
+  $('deal').onclick = () => { hand = shuffle(DECK.slice()).slice(0, 5); cur = 0; render(); };
+  $('clear').onclick = () => { hand = []; cur = 0; render(); };
+  hand = D.R[0][0].slice(); render();
+}
+load().catch(e => { $('stat').textContent = 'Could not load the lines: ' + e.message; });
+}
+</script>
+</body>
+</html>
