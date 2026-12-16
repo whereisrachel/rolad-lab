@@ -57,8 +57,8 @@ pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install numpy optree dm-env gym gymnasium msgpack packaging
 export PYTHONPATH=$PWD/rt/ygo-agent:$PWD/rt/ygo-agent/ygoenv LD_LIBRARY_PATH=$PWD/rt/lib PORT=<repo>/port RUN=$PWD/rt/run RT=$PWD/rt
 ```
-The engine build is Linux x86-64 (Python 3.12). On Windows use WSL or just do steps 4–5 in GitHub Actions; steps 6–8 (pack,
-stats, page) only need Python + `cards.cdb`.
+The engine build is Linux x86-64 (Python 3.12). On Windows use WSL, or do the running (steps 1–4) in GitHub Actions only; steps 5–8
+(pack, stats, page, publish) only need Python + `cards.cdb`.
 
 ## 4. Scripts in this folder
 
@@ -71,7 +71,7 @@ stats, page) only need Python + `cards.cdb`.
   per second per process.
 - `parse.py OUT.jsonl <i>` — prints one hand's line as readable steps (use it to eyeball results). `parse(rec)` returns
   `(steps, used_hand_card_names, deck_picks)`.
-- `pack.py` — the Dec 13 packer (one `data.json`; fine for a few thousand hands, NOT for 401k — see step 7).
+- `pack.py` — the Dec 13 packer (one `data.json`; fine for a few thousand hands, NOT for 401k — see step 5).
 - `ygo-handlines.yml` — the GitHub workflow for the big run. Already on `main` as `.github/workflows/ygo-handlines.yml`
   (manual-only; it does not affect other workflows). Not yet run on GitHub — the smoke test (step 2) is its first run.
 
@@ -94,7 +94,7 @@ e.g. at ~14k hands/hour/job, 5 jobs × 5.3 h ≈ 370k → 2 waves. Example wave 
 (each process takes every 20th hand; a cut-off process leaves the rest of its share undone — that's fine, step 4 finds it).
 Download artifacts with `gh run download <run id> -R whereisrachel/rolad-lab -D lines/`.
 Start the first wave as soon as the smoke test passes; Belal wants to try it out, so also build and publish a **partial**
-version (step 7–8) once the first ~50k hands are in, and update it when the rest lands.
+version (steps 5–8) once the first ~50k hands are in, and update it when the rest lands.
 
 ### Step 4 — merge + coverage
 Merge all `lines_*.jsonl.gz`, keep one record per hand index (prefer `ok`). List missing or not-`ok` indices, commit that list
