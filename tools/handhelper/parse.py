@@ -67,7 +67,7 @@ def tidy(a):
     m2 = []
     for t in fin:
         if len(m2) >= 2 and re.match(r'choose: (Add to hand|Special Summon)$', m2[-1]) and NAME(m2[-2]) == NAME(t) and m2[-2].startswith('choose [['):
-            src = re.search(r'from the (.+)$', m2[-2]).group(1); n = NAME(t)
+            src = re.search(r'from the (.+)$', m2[-2]); src = src.group(1) if src else 'field'; n = NAME(t)
             if t.endswith('added to hand'): m2[-2:] = [f'add [[{n}]] from the {src} to your hand']; continue
             if t.endswith('is Summoned'): m2[-2:] = [f'Special Summon [[{n}]] from the {src}']; continue
         m2.append(t)

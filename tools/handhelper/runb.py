@@ -4,7 +4,8 @@
 # engine's own log lines (parsed later by parse.py).
 # usage: runb.py MODEL HANDS.jsonl OUT.jsonl [B] [shard_index shard_count]   (env: PORT = folder with model.py, RUN = runtime run folder, TODO = optional file of hand indices)
 # Resumable: hands already in OUT are skipped. Tested Dec 15 on 1037.1M: 96/96 hands ok, ~1-2 hands/s per process.
-import os, sys, json, numpy as np, torch
+import os, sys, json, ctypes, numpy as np, torch
+LIBC = ctypes.CDLL(None)
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.environ.get('PORT', '/tmp/ygoai-br/repo/port'))
 from model import RNNAgent
@@ -45,10 +46,11 @@ for b in range(B):
     s = Slot(); s.env = ygoenv.make(task_id='YGOPro-v1', env_type='gymnasium', num_envs=1, num_threads=1, seed=b + 1, deck1='final-br', deck2='o_typhoon',
         max_options=128, n_history_actions=32, play_mode='self', async_reset=False, greedy_reward=False, timeout=600, oppo_info=False, player=-1, verbose=True)
     s.H = None; s.path = f'/tmp/rb_{os.getpid()}_{b}.txt'; S.append(s)
+# the engine prints through C stdio: empty that buffer too, or its text lands in another game's log (found Dec 15, smoke test)
 def redirect(s):
-    sys.stdout.flush(); s.f.flush(); os.dup2(s.f.fileno(), 1)
+    LIBC.fflush(None); sys.stdout.flush(); s.f.flush(); os.dup2(s.f.fileno(), 1)
 def restore():
-    sys.stdout.flush(); os.dup2(fd1, 1)
+    LIBC.fflush(None); sys.stdout.flush(); os.dup2(fd1, 1)
 def start(s):
     if not queue: s.H = None; return
     H = queue.pop(); rest = list(deck)
@@ -63,6 +65,7 @@ def start(s):
 def finish(s):
     s.f.close()
     log = [l.rstrip('\n') for l in open(s.path, errors='replace') if l.startswith('0 ') or l.startswith('### P0') or l.startswith('Player 0 chose')]
+    s.ok = s.ok and sum(l.startswith('### P0') for l in log) == s.n0 and not any('### P0' in l[1:] for l in log)   # log must hold exactly this game's decisions
     out.write(json.dumps(dict(i=s.H['i'], h=s.H['h'], s=s.H['s'], ok=s.ok, n=s.n0, board=s.board, log=log)) + '\n'); out.flush()
     start(s)
 for s in S: start(s)
