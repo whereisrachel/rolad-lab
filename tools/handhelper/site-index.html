@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ROLAD PP Fiendsmith</title>
+<meta name="claude:search" content="A hand helper and guide for a Yu-Gi-Oh! ROLAD Power Patron Fiendsmith deck. Pick five cards or deal a random hand and it shows the full turn-one line a self-learning AI plays with it, step by step, with the end board and the cards left in hand. The guide tab has the AI's most common end boards, best and worst openers, weakest hands and win rates by opponent deck.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+:root{--bg:#eef0f5;--surface:#fff;--sunk:#e4e7ef;--ink:#151a2c;--muted:#596079;--line:#d3d7e3;--accent:#2f43c2;--accent-ink:#fff;--good:#1d7a4f;--warn:#a4620f;--bad:#b2333b;
+--c-eff:#c06f1e;--c-pen:#2a8f86;--c-rit:#3a6fc0;--c-ext:#8546b5;--c-link:#1f5a99;--c-spell:#11806a;--c-trap:#b13a76;
+--f-d:"Archivo","Arial Narrow",system-ui,sans-serif;--f-b:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--f-m:"IBM Plex Mono",ui-monospace,Menlo,monospace;--r:12px;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f121b;--surface:#171b28;--sunk:#1e2333;--ink:#e7e9f2;--muted:#9aa1b9;--line:#2b3146;--accent:#8d9cff;--accent-ink:#0f121b;--good:#5cc995;--warn:#e3a54f;--bad:#ef7c84;--c-eff:#e3913f;--c-pen:#4fc1b6;--c-rit:#6d9ae0;--c-ext:#b17fdc;--c-link:#5e95d4;--c-spell:#3fbf9e;--c-trap:#e06aa6;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f121b;--surface:#171b28;--sunk:#1e2333;--ink:#e7e9f2;--muted:#9aa1b9;--line:#2b3146;--accent:#8d9cff;--accent-ink:#0f121b;--good:#5cc995;--warn:#e3a54f;--bad:#ef7c84;--c-eff:#e3913f;--c-pen:#4fc1b6;--c-rit:#6d9ae0;--c-ext:#b17fdc;--c-link:#5e95d4;--c-spell:#3fbf9e;--c-trap:#e06aa6;color-scheme:dark}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--f-b);padding:0 16px 40px;overflow-x:clip}
+.wrap{max-width:860px;margin:0 auto;display:grid;gap:14px}
+h1,h2,h3{font-family:var(--f-d);font-stretch:85%;margin:0;line-height:1.15;text-wrap:balance}
+h1{font-size:clamp(30px,7vw,42px);font-weight:800}
+h2{font-size:25px;font-weight:760}
+h3{font-size:18px}
+p{margin:0}
+header{padding:24px 0 0;display:grid;gap:8px}
+header p,.lede{color:var(--muted);max-width:64ch}
+.lab{font:600 13px/1.2 var(--f-b);color:var(--muted)}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--sunk);border-radius:12px;padding:4px;position:sticky;top:6px;z-index:5;box-shadow:0 0 0 6px var(--bg)}
+.tabs a{display:grid;place-items:center;min-height:44px;border-radius:9px;font:700 16px var(--f-d);color:var(--muted);text-decoration:none}
+.tabs a[aria-current]{background:var(--surface);color:var(--ink)}
+[hidden]{display:none!important}
+.view{display:grid;gap:14px;scroll-margin-top:400px}
+#guide{gap:34px;padding-top:10px}
+#guide section{display:grid;gap:12px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:grid;gap:12px}
+.c{display:inline;padding:0 5px 0 6px;border-left:3px solid var(--k,var(--c-eff));background:color-mix(in srgb,var(--k,var(--c-eff)) 13%,transparent);border-radius:3px;font-weight:600;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.k-eff{--k:var(--c-eff)}.k-pen{--k:var(--c-pen)}.k-rit{--k:var(--c-rit)}.k-ext{--k:var(--c-ext)}.k-link{--k:var(--c-link)}.k-spell{--k:var(--c-spell)}.k-trap{--k:var(--c-trap)}
+.hand{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.slot{min-height:84px;border:1.5px dashed var(--line);border-radius:9px;display:flex;align-items:flex-end;padding:6px;font:600 13px/1.2 var(--f-b);background:var(--sunk);color:var(--muted);text-align:left;overflow-wrap:anywhere;hyphens:auto}
+.slot.full{border:0;border-top:5px solid var(--k);background:color-mix(in srgb,var(--k) 12%,var(--surface));color:var(--ink);cursor:pointer}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:560px){.hand{grid-template-columns:minmax(0,1fr)}.slot{min-height:44px;align-items:center;font-size:15px;padding:6px 12px}.slot.full{border-top:0;border-left:5px solid var(--k)}}
+button.btn{font:600 15px var(--f-b);border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:10px 14px;min-height:44px;cursor:pointer}
+button.btn.p,button.btn[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+summary{cursor:pointer;font:600 15px/44px var(--f-b)}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:6px}
+.pk{display:flex;justify-content:space-between;gap:6px;align-items:center;text-align:left;font:500 14px/1.25 var(--f-b);padding:8px;border-radius:7px;border:1px solid var(--line);border-left:4px solid var(--k);background:var(--surface);color:var(--ink);cursor:pointer;min-height:48px}
+.pk small{flex:none;font:500 13px var(--f-m);color:var(--muted)}
+.pk[disabled]{opacity:.4;cursor:default}
+.note{font-size:15px;border-left:4px solid var(--good);padding:2px 0 2px 10px}
+.note.w{border-left-color:var(--warn)}.note.b{border-left-color:var(--bad)}
+ol.steps{list-style:none;margin:0;padding:0;display:grid;counter-reset:s}
+ol.steps>li{counter-increment:s;display:grid;grid-template-columns:28px 1fr;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+ol.steps>li:first-child{border-top:0}
+ol.steps>li::before{content:counter(s);width:26px;height:26px;border-radius:50%;background:var(--sunk);display:grid;place-items:center;font:500 13px var(--f-m);color:var(--muted)}
+ol.steps>li.end::before{content:"■"}
+.hd{font-weight:500}
+ul.sub{margin:4px 0 0;padding-left:16px;display:grid;gap:3px;font-size:14px;color:var(--muted)}
+.z{color:var(--accent);font-weight:600}
+.fld{grid-column:1/-1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;max-width:520px;margin-top:2px}
+.fld div{min-height:40px;border:1px dashed var(--line);border-radius:6px;padding:3px 2px;display:grid;place-content:center;text-align:center;font:600 12px/1.12 var(--f-d);font-stretch:78%;hyphens:manual}
+.fld div.no{border:0}
+.fld div.on{border:1px solid color-mix(in srgb,var(--k) 55%,transparent);background:color-mix(in srgb,var(--k) 16%,var(--surface))}
+.fld div.set{border-style:dashed;background:var(--sunk)}
+.fld div.new{box-shadow:0 0 0 2px var(--accent)}
+.fld div.gone{border:1.5px dashed var(--bad);color:var(--bad);font-weight:500}
+.fld small{display:block;font:500 11px/1 system-ui,sans-serif;color:var(--muted);letter-spacing:1px}
+.how{font-size:13px;color:var(--muted)}
+.board{display:grid;gap:12px;border-top:1px solid var(--line);padding-top:12px}
+.zone{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+.zone .lab{width:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--muted)}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--k);margin-right:5px;vertical-align:-1px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px 20px}
+.facts b{display:block;font:760 38px/1.05 var(--f-d);font-stretch:85%}
+.facts span{font-size:14px;color:var(--muted)}
+.bars{display:grid;gap:7px}
+.bar{display:grid;grid-template-columns:var(--lw,92px) 1fr 52px;gap:10px;align-items:center;font-size:14px}
+.tr{height:14px;border-radius:4px;background:var(--sunk);overflow:hidden}
+.tr i{display:block;height:100%;background:var(--accent);border-radius:4px}
+.tr i.two{background:var(--c-trap)}
+.num{font:500 14px var(--f-m);text-align:right}
+.list{display:grid}
+.item{display:grid;gap:8px;padding:14px 0;border-top:1px solid var(--line)}
+.item:first-child{border-top:0;padding-top:2px}
+.item .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.item .pc{font:760 24px/1 var(--f-d);font-stretch:85%}
+.item .small{font-size:14px;color:var(--muted)}
+.op{display:grid;gap:7px;padding:12px 0;border-top:1px solid var(--line)}
+.op:first-child{border-top:0}
+.op .use{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;font-size:14px}
+.op .vs{display:flex;flex-wrap:wrap;gap:2px 18px;font-size:14px;color:var(--muted)}
+.op .vs b{color:var(--ink);font-weight:600}
+.up{color:var(--good)}.dn{color:var(--bad)}
+.wr{display:grid;gap:16px}
+.wr .g{display:grid;gap:6px}
+.key{display:flex;gap:16px;font-size:14px;color:var(--muted)}
+.key span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--accent);margin-right:6px;vertical-align:-1px}
+.key span+span::before{background:var(--c-trap)}
+footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>ROLAD PP Fiendsmith</h1>
+  <p id="stat" role="status">Loading the AI's lines…</p>
+</header>
+<nav class="tabs" aria-label="Sections"><a href="#helper" id="t-helper">Hand helper</a><a href="#guide" id="t-guide">Guide</a></nav>
+
+<main class="view" id="helper">
+  <div class="panel">
+    <div class="hand" id="hand"></div>
+    <div class="row">
+      <button class="btn p" id="deal" type="button" disabled>Deal a random hand</button>
+      <button class="btn" id="clear" type="button" disabled>Clear</button>
+    </div>
+    <details id="pickbox"><summary>Pick cards</summary><div class="pgrid" id="pick"></div></details>
+  </div>
+  <div class="panel" id="out" aria-live="polite"><p>Loading…</p></div>
+  <div class="legend"><span class="k-eff">Effect monster</span><span class="k-pen">Pendulum</span><span class="k-rit">Ritual</span><span class="k-link">Link</span><span class="k-ext">Other Extra Deck</span><span class="k-spell">Spell</span><span class="k-trap">Trap</span></div>
+</main>
+
+<main class="view" id="guide" hidden>
+  <section>
+    <h2>Turn 1, going first</h2>
+    <div class="panel"><div class="facts" id="g-facts"></div></div>
+    <div class="panel"><h3>Monsters on the end board</h3><div class="bars" id="g-dist"></div></div>
+    <div class="panel"><h3>What ends up on the field</h3><div class="bars" id="g-end" style="--lw:minmax(0,1.2fr)"></div></div>
+  </section>
+  <section>
+    <h2>Mediclius wins games</h2>
+    <p class="lede">Going first against strong opponents, games with and without <span class="c k-ext" id="g-medname">Mediclius the Extraordinary Power Patron</span> on the turn-1 board.</p>
+    <div class="panel"><div class="bars" style="--lw:110px">
+      <div class="bar"><span>With it</span><span class="tr"><i style="width:75%"></i></span><span class="num">75%</span></div>
+      <div class="bar"><span>Without it</span><span class="tr"><i class="two" style="width:37%"></i></span><span class="num">37%</span></div>
+    </div></div>
+  </section>
+  <section>
+    <h2>Most common end boards</h2>
+    <div class="panel"><div class="list" id="g-boards"></div></div>
+  </section>
+  <section>
+    <h2>Your opening cards</h2>
+    <p class="lede">How often the AI uses each card when you open it, and the board it ends on with that card in hand against hands without it.</p>
+    <div class="row" id="g-sort" role="group" aria-label="Sort cards by">
+      <button class="btn" type="button" data-k="mon" aria-pressed="true">Best board</button><button class="btn" type="button" data-k="med" aria-pressed="false">Mediclius</button><button class="btn" type="button" data-k="used" aria-pressed="false">Most used</button>
+    </div>
+    <div class="panel"><div class="list" id="g-open"></div></div>
+  </section>
+  <section>
+    <h2>Weakest hands</h2>
+    <p class="lede" id="g-weakp"></p>
+    <div class="panel"><div class="list" id="g-weak"></div></div>
+  </section>
+  <section>
+    <h2>Go first when you can</h2>
+    <p class="lede">The AI's win rate going first and going second. A strong opponent plans out every decision of the first two turns.</p>
+    <div class="key"><span>Going first</span><span>Going second</span></div>
+    <div class="panel"><h3>Normal opponent</h3><div class="wr" id="g-wn"></div></div>
+    <div class="panel"><h3>Strong opponent</h3><div class="wr" id="g-ws"></div></div>
+  </section>
+</main>
+<footer>Lines are the AI's own turn-1 play on the game engine with no opponent interruptions; Nervedo's random banish of the top 3 cards can differ in your game, no Pendulum Summons are used, and win rates are the newest model's (1133.5M).</footer>
+</div>
+
+<script>
+{
+const DATA = 'data/';
+const MED = 4063756, NOLINE = 0xFFFFFF;
+const WR = [ // deck, normal 1st / 2nd, strong 1st / 2nd
+  ['All five decks', 78, 41, 38, 22], ['Radiant Typhoon', 90, 30, 32, 15], ['LaD Ritual (Chaos Angelechy)', 80, 70, 48, 52], ['Elfnote Ars Magna', 78, 18, 25, 5], ['Toon', 72, 32, 45, 22], ['Angelechy', 70, 55, 38, 18]];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const count = a => { const m = new Map(); for (const x of a) m.set(x, (m.get(x) || 0) + 1); return m; };
+const pct = (x, d = 0) => (x * 100).toFixed(d) + '%';
+let B, S, HL, G, CARDS, WAYS, KIND = {}, hand = [], job = 0;
+const nm = c => B.cards[c] ? B.cards[c][0] : String(c);
+const kd = c => B.cards[c] ? B.cards[c][1] : 'eff';
+const chip = c => `<span class="c k-${kd(c)}">${esc(nm(c))}</span>`;
+const chips = a => a.length ? [...count(a)].map(([c, n]) => chip(c) + (n > 1 ? ` ×${n}` : '')).join(' ') : '<span>none</span>';
+const md = t => t.split(/ → (.+?)(?= —|$)/).map((x, i) => i % 2 ? ` <span class="z">→ ${esc(x)}</span>` : mdc(x)).join('');
+const mdc = t => t.split(/\[\[(.+?)\]\]/).map((x, i) => i % 2 ? `<span class="c k-${KIND[x] || 'eff'}">${esc(x)}</span>` : esc(x)).join('');
+
+/* ---------- field ---------- */
+const ZN = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 's1', 's2', 's3', 's4', 's5', 's6'];
+const MAT = ['s6', 'm6', '', 'm7', '', 'm1', 'm2', 'm3', 'm4', 'm5', 's1', 's2', 's3', 's4', 's5'];
+const ZL = z => z === 's6' ? 'Field Zone' : z === 'm6' ? 'left Extra Monster Zone' : z === 'm7' ? 'right Extra Monster Zone' : (z[0] === 'm' ? 'Main Monster Zone ' : 'Spell/Trap Zone ') + z[1];
+const SHORT = { 'Artmage Vandalism -Assault-': 'Vandal~ism', "Fiendsmith's Requiem": 'Requiem', 'Mediclius the Extraordinary Power Patron': 'Medi~clius', 'Junora the Power Patron of Tuning': 'Junora', 'Infinite Impermanence': 'Infinite Imper~ma~nence', 'Junoldo the Shadespirit Power Patron': 'Junoldo', 'Ash Blossom & Joyous Spring': 'Ash Blossom', 'Nervedo the Shadebeast Power Patron': 'Nervedo', 'Skull Archfiend of Chaos': 'Skull Arch~fiend', 'Ragged Records of Rites': 'Ragged Records', 'Prohibited Power Patron Portal - Terminus': 'Terminus', 'Pendulum Treasure': 'Pendu~lum Treasure', 'Artmage Diactorus': 'Diac~torus', 'Theorealize Liberation': 'Liber~ation', 'Lacrima the Crimson Tears': 'Lacrima', 'S:P Little Knight': 'S:P Little Knight', 'Apprentice Illusion Magician': 'Appren~tice Illusion', 'Purification Power Patron': 'Purifi~cation Patron', 'Light and Darkness Ritual': 'Light & Dark~ness Ritual', 'Artmage Finmel': 'Finmel', 'Ars Magna the Finite and the Infinite': 'Finite & Infinite', 'Theorealize Past Lull': 'Past Lull', 'Ars Magna "Citrinitas"': 'Citri~nitas', 'Magician of Dark Chaos - Black Chaos': 'MoDC', 'Artmage Impasto -Recapture-': 'Impasto', 'The Duke of Demise': 'Duke of Demise', 'Dark Magical Circle': 'Magical Circle', 'Theorealize': 'Theore~alize', "Fiendsmith's Sequence": 'Sequence', 'Plundered Power Patron Plane - Vidolia': 'Vidolia', 'Nerva the Power Patron of Creation': 'Nerva', 'Dark Magician of Destruction': 'DM of De~struction', 'Fiendsmith Engraver': 'Engraver', 'Artmage Graflare': 'Graflare', 'Ars Magna the Corruption and the Purification': 'Corrup~tion', 'Black Luster Soldier - Soldier of Light and Darkness': 'Black Luster Soldier', 'Vidolium the Unstable Power Patron of Unity': 'Vidolium', 'Artmage Non-Finito': 'Non-Finito', "Fiendsmith's Desirae": 'Desirae', 'Theorealized Medius': 'Theore~alized Medius', 'Medius the Pure': 'Medius', 'Fabled Lurrie': 'Lurrie', "Fiendsmith's Tract": 'Tract' };
+const ARW = [[64, '↖'], [128, '↑'], [256, '↗'], [8, '←'], [32, '→'], [1, '↙'], [2, '↓'], [4, '↘']];
+/* a step's field changes: zone * 256 + 128 if Set face-down + card + 1 (0 = empty now) */
+const apply = (F, d) => { const c = {}; for (const x of d) { const z = ZN[x >> 8], k = x & 127; c[z] = F[z]; if (k) F[z] = { c: B.order[k - 1], set: !!(x & 128) }; else delete F[z]; } return c; };
+function field(F, was, label) {
+  const on = Object.keys(F).sort();
+  return `<div class="fld" role="img" aria-label="${esc(label)}: ${esc(on.map(z => `${ZL(z)} ${nm(F[z].c)}${F[z].set ? ' (Set)' : ''}`).join(', ') || 'empty')}">${MAT.map(z => {
+    if (!z) return '<div class="no"></div>'; const f = F[z], ch = was && z in was;
+    if (!f) return ch && was[z] ? `<div class="gone" data-z="${z}" title="${esc(ZL(z))}: ${esc(nm(was[z].c))} left">gone</div>` : `<div class="${z === 's6' ? 'no' : ''}" title="${esc(ZL(z))}: empty"></div>`;
+    const a = z[0] === 'm' && B.arrows[f.c], n = nm(f.c), moved = ch && (!was[z] || was[z].c !== f.c);
+    return `<div class="on k-${kd(f.c)}${f.set ? ' set' : ''}${moved ? ' new' : ''}" data-z="${z}" data-c="${esc(n)}" title="${esc(ZL(z))}: ${esc(n)}${f.set ? ' (Set)' : ''}"><span>${esc(SHORT[n] || n).replace(/~/g, '&shy;')}</span>${a ? `<small>${ARW.filter(([b]) => a & b).map(x => x[1]).join('')}</small>` : ''}</div>`; }).join('')}</div>`;
+}
+
+/* ---------- files ---------- */
+async function get(path, onBytes) {
+  for (let t = 0; ; t++) {
+    try {
+      const r = await fetch(DATA + path); if (!r.ok) throw new Error(r.status);
+      if (!onBytes || !r.body) return await r.arrayBuffer();
+      const rd = r.body.getReader(), parts = [];
+      for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); onBytes(value.length); }
+      return await new Blob(parts).arrayBuffer();
+    } catch (e) { if (t >= 2) throw e; await new Promise(f => setTimeout(f, 400 * (t + 1))); }
+  }
+}
+const json = b => JSON.parse(new TextDecoder().decode(b));
+const bytes = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+const cache = new Map();
+function shard(p, read) {
+  if (!cache.has(p)) { const q = get(p).then(read); q.catch(() => cache.delete(p)); cache.set(p, q); }
+  return cache.get(p);
+}
+const file = (id, per) => String(Math.floor(id / per)).padStart(3, '0');
+const step = id => shard(`steps/${file(id, B.stepsPerFile)}.json`, json).then(a => a[id % B.stepsPerFile]);
+async function line(id) { // four lists of base-128 numbers per line: steps, monsters, Spell/Trap, added to hand
+  const d = bytes((await shard(`lines/${file(id, B.linesPerFile)}.json`, json))[id % B.linesPerFile]); let p = 0;
+  const num = () => { let n = 0, m = 1, b; do { b = d[p++]; n += (b & 127) * m; m *= 128; } while (b > 127); return n; };
+  const list = () => Array.from({ length: num() }, num);
+  const c = () => list().map(i => B.order[i]);
+  return [list(), c(), c(), c()];
+}
+
+/* ---------- hand <-> index: same order as make_hands.py (sorted passcodes, most copies first) ---------- */
+function setup() {
+  CARDS = Object.keys(B.deck).map(Number).sort((a, b) => a - b);
+  WAYS = Array.from({ length: CARDS.length + 1 }, () => [1, 0, 0, 0, 0, 0]);
+  for (let i = CARDS.length - 1; i >= 0; i--) for (let left = 1; left <= 5; left++) { let s = 0; for (let k = 0; k <= Math.min(B.deck[CARDS[i]], left); k++) s += WAYS[i + 1][left - k]; WAYS[i][left] = s; }
+}
+function rank(h) {
+  const H = count(h); let idx = 0, left = 5;
+  for (let i = 0; i < CARDS.length && left; i++) {
+    const n = H.get(CARDS[i]) || 0, max = B.deck[CARDS[i]]; if (n > max) return -1;
+    for (let k = Math.min(max, left); k > n; k--) idx += WAYS[i + 1][left - k];
+    left -= n;
+  }
+  return left ? -1 : idx;
+}
+const sorted = h => h.slice().sort((a, b) => a - b);
+const at = i => HL[3 * i] | HL[3 * i + 1] << 8 | HL[3 * i + 2] << 16;
+
+/* a played hand that shares all the cards its line needed */
+function closest(h) {
+  const tryAll = drop => {
+    const keep = h.filter((_, p) => !drop.includes(p)), fills = [];
+    if (drop.length === 1) for (const a of CARDS) fills.push([a]);
+    else CARDS.forEach((a, i) => { for (let j = i; j < CARDS.length; j++) fills.push([a, CARDS[j]]); });
+    for (const f of fills) {
+      const g = sorted(keep.concat(f)), r = rank(g); if (r < 0) continue;
+      const v = at(r); if (v === NOLINE) continue;
+      const stay = g.filter((_, p) => v >> p & 1);          // the swapped-in cards must have stayed in hand
+      const S2 = count(stay); let ok = true;
+      for (const [c, n] of count(f)) if ((S2.get(c) || 0) < n) { ok = false; break; }
+      if (ok) return { v, used: g.filter((_, p) => !(v >> p & 1)) };
+    }
+    return null;
+  };
+  for (let a = 0; a < 5; a++) { const x = tryAll([a]); if (x) return x; }
+  for (let a = 0; a < 5; a++) for (let b = a + 1; b < 5; b++) { const x = tryAll([a, b]); if (x) return x; }
+  return null;
+}
+
+/* ---------- helper ---------- */
+function drawHand() {
+  $('hand').innerHTML = Array.from({ length: 5 }, (_, i) => { const c = hand[i];
+    return c ? `<button class="slot full k-${kd(c)}" data-i="${i}" type="button" aria-label="Remove ${esc(nm(c))}">${esc(nm(c))}</button>` : `<div class="slot">empty</div>`; }).join('');
+  const H = count(hand);
+  for (const b of $('pick').children) { const c = +b.dataset.c, u = H.get(c) || 0; b.disabled = u >= B.deck[c] || hand.length >= 5; b.lastElementChild.textContent = `${u}/${B.deck[c]}`; }
+}
+async function render() {
+  drawHand(); const me = ++job, out = $('out');
+  try { localStorage.setItem('rolad-hand', JSON.stringify(hand)); } catch {}
+  if (hand.length < 5) { const n = 5 - hand.length; out.innerHTML = `<p>${n === 5 ? 'Pick five cards or deal a random hand.' : `Pick ${n} more card${n > 1 ? 's' : ''}.`}</p>`; return; }
+  const h = sorted(hand), i = rank(h); let v = i < 0 ? NOLINE : at(i), note, used;
+  if (v !== NOLINE) { used = h.filter((_, p) => !(v >> p & 1)); note = `<p class="note">The AI's line for this exact hand.</p>`; }
+  else {
+    const x = B.partial ? closest(h) : null;
+    if (!x) { out.innerHTML = `<p class="note b">No line for this hand${B.partial ? ' yet' : ''}.</p>`; return; }
+    v = x.v; used = x.used;
+    note = `<p class="note w">Closest played hand: this exact hand has no line yet. The AI's line from a hand that needed only ${chips(used)}.</p>`;
+  }
+  const slow = setTimeout(() => { if (me === job) out.innerHTML = '<p>Loading the line…</p>'; }, 120);
+  try {
+    const [ids, mz, sz, added] = await line(v >> 5);
+    const steps = await Promise.all(ids.map(step));
+    if (me !== job) return;
+    const U = count(used), left = added.concat(h.filter(c => { const n = U.get(c) || 0; if (n) U.set(c, n - 1); return !n; }));
+    const F = {};
+    out.innerHTML = `${note}<p class="how">Each small field shows the board after that step: Extra Monster Zones on top, Main Monster Zones, then Spell/Trap Zones. Blue outline: just placed. Red: the card there is gone. Dashed: Set. Steps without one change nothing on the field.</p><ol class="steps">${steps.map(([d, t, ...s], q) => `<li${S[t].startsWith('End Phase') ? ' class="end"' : ''}><div><span class="hd">${md(S[t])}</span>${s.length ? `<ul class="sub">${s.map(x => `<li>${md(S[x])}</li>`).join('')}</ul>` : ''}</div>${d.length ? field(F, apply(F, d), 'Field after step ' + (q + 1)) : ''}</li>`).join('')}</ol>
+      <div class="board"><div><span class="lab">Final field</span>${field(F, null, 'Final field')}</div><div class="zone"><span class="lab">End board: ${mz.length} monster${mz.length === 1 ? '' : 's'}</span>${chips(mz)}</div>
+      <div class="zone"><span class="lab">Spell/Trap and Pendulum Zones</span>${chips(sz)}</div>
+      <div class="zone"><span class="lab">Left in hand</span>${chips(left)}</div></div>`;
+  } catch (e) { if (me === job) out.innerHTML = '<p class="note b">Could not load this line. Check your connection and try again.</p><div class="row"><button class="btn" type="button" id="retry">Try again</button></div>'; }
+  finally { clearTimeout(slow); }
+}
+function deal() {
+  const d = []; for (const c in B.deck) for (let i = 0; i < B.deck[c]; i++) d.push(+c);
+  for (let i = 0; i < 5; i++) { const j = i + Math.floor(Math.random() * (d.length - i)); [d[i], d[j]] = [d[j], d[i]]; }
+  hand = d.slice(0, 5); render();
+}
+
+/* ---------- guide ---------- */
+const bar = (l, x, t, two) => `<div class="bar"><span>${l}</span><span class="tr"><i${two ? ' class="two"' : ''} style="width:${Math.max(0, Math.min(100, x * 100))}%"></i></span><span class="num">${t}</span></div>`;
+const link = h => `<button class="btn" type="button" data-hand="${h.join(',')}">See the line</button>`;
+function openers(k) {
+  const val = o => k === 'used' ? o.used : k === 'med' ? o.med - o.medNo : o.mon - o.monNo;
+  $('g-open').innerHTML = G.openers.slice().sort((a, b) => val(b) - val(a)).map(o => {
+    const d = o.mon - o.monNo, e = o.med - o.medNo, dif = (x, d) => { const t = Math.abs(x).toFixed(d); return +t ? `<span class="${x > 0 ? 'up' : 'dn'}">${x > 0 ? '+' : '−'}${t}</span>` : ''; };
+    return `<div class="op"><div>${chip(o.c)}</div><div class="use"><span class="tr"><i style="width:${o.used * 100}%"></i></span><span>used <b class="num">${pct(o.used)}</b></span></div>
+    <div class="vs"><span>Monsters <b>${o.mon.toFixed(2)}</b> vs ${o.monNo.toFixed(2)} ${dif(d, 2)}</span><span>Full board <b>${o.tot.toFixed(1)}</b> vs ${o.totNo.toFixed(1)}</span><span>Mediclius <b>${pct(o.med)}</b> vs ${pct(o.medNo)} ${dif(e * 100, 0)}</span></div></div>`; }).join('');
+}
+function guide() {
+  $('g-medname').textContent = nm(MED); $('g-medname').className = 'c k-' + kd(MED);
+  $('g-facts').innerHTML = [[pct(G.mediclius), `of hands end on ${esc(nm(MED))}`], [pct(G.six), 'end with 6 or more monsters'], [G.monsters.toFixed(1), 'monsters on the average board'], [G.board.toFixed(1), 'cards on the average board, with Spells and Traps']].map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join('');
+  const top = Math.max(...Object.values(G.dist));
+  $('g-dist').innerHTML = Object.entries(G.dist).map(([k, p]) => bar(`${k} monster${k === '1' ? '' : 's'}`, p / top, p < .001 ? '<0.1%' : pct(p, p < .1 ? 1 : 0))).join('');
+  $('g-end').innerHTML = G.endMonsters.map(([c, p]) => bar(chip(c), p, pct(p))).join('');
+  $('g-boards').innerHTML = G.boards.map(b => `<div class="item"><div class="top"><span class="pc">${pct(b.p, 1)}</span>${link(b.hand)}</div><div>${chips(b.mz)}</div>${b.sz.length ? `<div class="small">Spell/Trap: ${chips(b.sz)}</div>` : ''}</div>`).join('');
+  openers('mon');
+  $('g-weakp').textContent = G.le3Hands ? `${G.le3 < .0005 ? 'Under 0.1%' : pct(G.le3, 1)} of hands end with 3 monsters or fewer. These are the ones you draw most often.` : 'Every hand ends with at least 4 monsters.';
+  $('g-weak').innerHTML = G.weak.map(w => `<div class="item"><div class="top"><span><span class="pc">${w.mon}</span> monster${w.mon === 1 ? '' : 's'}</span>${link(w.hand)}</div><div>${chips(w.hand)}</div></div>`).join('');
+  const wr = (a, b) => WR.map(r => `<div class="g"><b>${esc(r[0])}</b>${bar('First', r[a] / 100, r[a] + '%')}${bar('Second', r[b] / 100, r[b] + '%', 1)}</div>`).join('');
+  $('g-wn').innerHTML = wr(1, 2); $('g-ws').innerHTML = wr(3, 4);
+}
+
+function route() {
+  const g = location.hash === '#guide'; $('guide').hidden = !g; $('helper').hidden = g;
+  $('t-guide').toggleAttribute('aria-current', g); $('t-helper').toggleAttribute('aria-current', !g);
+}
+addEventListener('hashchange', () => { route(); scrollTo(0, 0); }); route();
+
+async function boot() {
+  let got = 0; const tick = n => { got += n; $('stat').textContent = `Loading the AI's lines… ${(got / 1e6).toFixed(1)} MB`; };
+  const [b, hl, st, g] = await Promise.all(['base.json', 'hands.json', 'strings.json', 'stats.json'].map(p => get(p, tick)));
+  B = json(b); const hs = json(hl).map(bytes); HL = new Uint8Array(3 * B.hands); hs.reduce((o, a) => (HL.set(a, o), o + a.length), 0); S = json(st); G = json(g);
+  for (const c in B.cards) KIND[B.cards[c][0]] = B.cards[c][1];
+  setup();
+  const R = { eff: 0, pen: 1, rit: 2, spell: 3, trap: 4 };
+  $('pick').innerHTML = CARDS.slice().sort((x, y) => (R[kd(x)] ?? 5) - (R[kd(y)] ?? 5) || nm(x).localeCompare(nm(y))).map(c => `<button class="pk k-${kd(c)}" type="button" data-c="${c}"><span>${esc(nm(c))}</span><small></small></button>`).join('');
+  $('stat').textContent = `Best model, 1037.1M. Going first, no interruptions. ${B.partial ? `${B.covered.toLocaleString('en')} of ${B.hands.toLocaleString('en')} opening hands played so far.` : `A line for ${B.covered === B.hands ? 'every one of the' : B.covered.toLocaleString('en') + ' of the'} ${B.hands.toLocaleString('en')} opening hands.`}`;
+  $('pick').onclick = e => { const p = e.target.closest('.pk'); if (p && hand.length < 5) { hand.push(+p.dataset.c); if (hand.length === 5) $('pickbox').open = false; render(); } };
+  $('hand').onclick = e => { const p = e.target.closest('.full'); if (p) { hand.splice(+p.dataset.i, 1); $('pickbox').open = true; render(); } };
+  $('out').onclick = e => { if (e.target.id === 'retry') render(); };
+  $('deal').onclick = deal; $('clear').onclick = () => { hand = []; $('pickbox').open = true; render(); };
+  $('deal').disabled = $('clear').disabled = false;
+  $('guide').onclick = e => { const p = e.target.closest('[data-hand]'); if (p) { hand = p.dataset.hand.split(',').map(Number); location.hash = 'helper'; render(); } };
+  $('g-sort').onclick = e => { const p = e.target.closest('[data-k]'); if (p) { for (const x of $('g-sort').children) x.setAttribute('aria-pressed', x === p); openers(p.dataset.k); } };
+  guide();
+  try { const s = JSON.parse(localStorage.getItem('rolad-hand')); if (Array.isArray(s) && s.length === 5 && rank(s) >= 0) hand = s; } catch {}
+  if (hand.length === 5) render(); else deal();
+}
+boot().catch(e => { $('stat').textContent = 'Could not load the lines. Reload the page to try again.'; $('out').innerHTML = ''; console.error(e); });
+}
+</script>
+</body>
+</html>
