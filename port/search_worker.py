@@ -52,7 +52,9 @@ p.add_argument('--traj-temp', type=float, default=1.0); p.add_argument('--traj-r
 # batch (default 2: 1 in 4 batches with --traj-every 2; measured ~15-20% of planning time) takes, for each deal, the top-move line plus a few other lines from its tries and
 # plays each one to the end of the game several more times (the planned turn exactly as tried, then both sides pick moves at
 # --real-temp so the games differ). The line that wins most is learned; the model's own guess is not used.
-p.add_argument('--real-every', type=int, default=2, help='every Nth whole-turn batch scores lines on real games (0 = off)')
+# Dec 17 (Belal: "Yes. Make those changes"): default 2 -> 1, so every whole-turn batch is a real-game batch (1 in 2 batches with
+# --traj-every 2, was 1 in 4). Twice the confirmed better lines per round; whole-turn batches scored by the guess are gone.
+p.add_argument('--real-every', type=int, default=1, help='every Nth whole-turn batch scores lines on real games (0 = off; 1 = all of them)')
 p.add_argument('--real-lines', type=int, default=4, help='lines tested per deal: the top-move line + N-1 others')
 p.add_argument('--real-games', type=int, default=12, help='extra games per line (the try\'s own game also counts)')
 p.add_argument('--real-temp', type=float, default=0.5, help='move temperature for both sides after the planned turn in real games')
