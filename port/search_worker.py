@@ -66,7 +66,12 @@ p.add_argument('--real-temp', type=float, default=0.5, help='move temperature fo
 # on those two turns (its board's own negates), so a line only wins by holding up. After that both sides play at --real-temp.
 p.add_argument('--hard', type=int, default=1, help='1 = the other side searches its decisions in real-game line tests (hard opponent); 0 = old normal-strength opponent')
 p.add_argument('--hand-trap', type=int, default=1, help='1 = every re-dealt test deal gives the other side at least one hand trap in its opening hand')
-p.add_argument('--hard-k', type=int, default=4); p.add_argument('--hard-extra', type=int, default=2)
+# Dec 19 evening: searching every decision (4 + 2 candidates) cut the planners' output about 100x (2 shards/hour, was ~280).
+# Default now: search only the decisions that decide the game - a chain/"use this effect?" prompt where it can respond (its hand
+# traps and quick effects) and its main-phase choices on its own turn (how it breaks the board) - with top 2 + 1 random moves.
+# Card/zone/target picks while resolving use its top move. --hard-scope all = every decision, as before.
+p.add_argument('--hard-scope', default='key', choices=['key', 'all'])
+p.add_argument('--hard-k', type=int, default=2); p.add_argument('--hard-extra', type=int, default=1)
 p.add_argument('--hard-slots', type=int, default=48, help='spare engines per opponent deck used by the hard opponent\'s search')
 # Dec 15 (Belal: "The hand and deck order should be random every single time"): real-game replays no longer reuse the deal.
 # Each replay game gets its own deal that the planned side cannot tell apart from the real one (its own hand, the board and
@@ -626,6 +631,14 @@ def _hard_turn(g, o):
     return a.hard and g.target <= int(o['global_'][0][4]) <= g.target + 1
 
 
+def _hard_key(o):
+    """a decision the hard opponent searches: with --hard-scope key only a respond prompt with something to respond with, or a main-phase choice"""
+    if a.hard_scope == 'all': return True
+    ks = opt_keys(o); msg = ks[0][2]
+    if msg in RESPOND: return any(not is_pass(k) for k in ks)
+    return msg in MAIN_MSG
+
+
 def _hard_moves(m, games, need):
     """the other side's move at each decision in need = [(row, logits, memory after this decision, side to move)]: best of the
     top hard_k + hard_extra random candidates, each finished to the end of the turn with top moves and judged by the model's
@@ -693,7 +706,7 @@ def _run_real(m, games, rows):
                 act = int(lgc[i, :nl].argmax())
             else:
                 act = int(torch.distributions.Categorical(logits=lgc[i, :nl] / a.real_temp).sample()) if (nl > 1 and a.real_temp > 0) else int(lgc[i, :nl].argmax())
-            if tps[i] != g.seat and nl > 1 and _hard_turn(g, r['o']):   # the other side searches its move (hand traps, breaking the board)
+            if tps[i] != g.seat and nl > 1 and _hard_turn(g, r['o']) and _hard_key(r['o']):   # the other side searches its move (hand traps, breaking the board)
                 need.append((r, lgc[i], spl[i], tps[i])); need_i.append(i)
             acts[i] = act
         if need:
