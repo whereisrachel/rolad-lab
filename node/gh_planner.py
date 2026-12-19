@@ -8,6 +8,29 @@ p.add_argument('--parallel', type=int, default=4); p.add_argument('--traj-rounds
 p.add_argument('--k', type=int, default=6); p.add_argument('--extra', type=int, default=3)
 p.add_argument('--flex', type=int, default=0, help='1 = this machine also becomes the cloud trainer whenever nobody holds the training lease (PC off)')
 a = p.parse_args(); T0 = time.time(); WHO = a.who
+
+
+def late_start_min():
+    # Dec 19 (Belal: more capacity, nothing sacrificed): a planner job that starts late (slots busy with the strong tests)
+    # runs that much shorter, so all 32 end together and the next round isn't held up by a ragged tail of idle slots.
+    try:
+        import json, urllib.request, datetime
+        tok, rid, repo = os.environ.get('GH_TOKEN'), os.environ.get('GITHUB_RUN_ID'), os.environ.get('GITHUB_REPOSITORY')
+        if not (tok and rid and repo): return 0.0
+        rq = urllib.request.Request(f'https://api.github.com/repos/{repo}/actions/runs/{rid}/jobs?per_page=100',
+                                    headers={'Authorization': 'Bearer ' + tok, 'Accept': 'application/vnd.github+json'})
+        jobs = json.load(urllib.request.urlopen(rq, timeout=20))['jobs']
+        ts = lambda x: datetime.datetime.fromisoformat(x.replace('Z', '+00:00')).timestamp()
+        st = [ts(j['started_at']) for j in jobs if j.get('started_at') and j['name'].startswith('plan')]
+        m = re.search(r'(\d+)$', a.who); me = [ts(j['started_at']) for j in jobs if m and j['name'] == f'plan ({m.group(1)})' and j.get('started_at')]
+        if not st or not me: return 0.0
+        return max(0.0, (me[0] - min(st)) / 60)
+    except Exception as e:
+        print('late-start check skipped:', e); return 0.0
+_late = late_start_min()
+if _late > 2:
+    a.minutes -= _late; print(f'started {_late:.0f} min after the round: running {a.minutes:.0f} min so the round ends on time')
+    if a.minutes < 20: print('too little time left in this round'); sys.exit(0)
 RUN = os.path.abspath(a.run); CK = os.path.join(RUN, 'ck'); os.makedirs(os.path.join(CK, 'search'), exist_ok=True)
 cur = None
 def refresh_model():
