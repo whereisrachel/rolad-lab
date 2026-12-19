@@ -23,6 +23,7 @@ on:
 concurrency: { group: ygo-planner, cancel-in-progress: false }
 permissions:
   contents: write
+  actions: read   # Dec 19: planner jobs read their round's start time (late starters run shorter so the round ends on time)
 env:
   HUB_URL: ${{ secrets.HUB_URL }}
 jobs:
@@ -67,5 +68,5 @@ jobs:
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu
           pip install -q numpy optree dm-env gym gymnasium msgpack packaging
       - timeout-minutes: 335
-        env: { PYTHONPATH: "${{ github.workspace }}/rt/ygo-agent:${{ github.workspace }}/rt/ygo-agent/ygoenv", LD_LIBRARY_PATH: "${{ github.workspace }}/rt/lib" }
+        env: { PYTHONPATH: "${{ github.workspace }}/rt/ygo-agent:${{ github.workspace }}/rt/ygo-agent/ygoenv", LD_LIBRARY_PATH: "${{ github.workspace }}/rt/lib", GH_TOKEN: "${{ github.token }}" }
         run: python code/node/gh_planner.py --run rt/run --minutes 325 --who gh-planner-${{ matrix.m }} --flex ${{ matrix.m == 1 && 1 || 0 }}
