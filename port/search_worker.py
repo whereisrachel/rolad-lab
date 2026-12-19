@@ -58,6 +58,16 @@ p.add_argument('--real-every', type=int, default=1, help='every Nth whole-turn b
 p.add_argument('--real-lines', type=int, default=4, help='lines tested per deal: the top-move line + N-1 others')
 p.add_argument('--real-games', type=int, default=12, help='extra games per line (the try\'s own game also counts)')
 p.add_argument('--real-temp', type=float, default=0.5, help='move temperature for both sides after the planned turn in real games')
+# Dec 19 (Belal: "lines should be tested against hard opponents only. either against hand traps, or opponents trying to break
+# the board. that's the only thing that matters"): in real-game line tests the other side plays like the strong-test opponent.
+# On the planned turn (its hand traps / responses) and on the turn after it (its own turn: breaking the board) it searches
+# every decision with more than one option: top --hard-k moves + --hard-extra random ones, each finished to the end of that
+# turn with top moves and judged by the model's value from its side; it plays the best. The planned side plays its top moves
+# on those two turns (its board's own negates), so a line only wins by holding up. After that both sides play at --real-temp.
+p.add_argument('--hard', type=int, default=1, help='1 = the other side searches its decisions in real-game line tests (hard opponent); 0 = old normal-strength opponent')
+p.add_argument('--hand-trap', type=int, default=1, help='1 = every re-dealt test deal gives the other side at least one hand trap in its opening hand')
+p.add_argument('--hard-k', type=int, default=4); p.add_argument('--hard-extra', type=int, default=2)
+p.add_argument('--hard-slots', type=int, default=48, help='spare engines per opponent deck used by the hard opponent\'s search')
 # Dec 15 (Belal: "The hand and deck order should be random every single time"): real-game replays no longer reuse the deal.
 # Each replay game gets its own deal that the planned side cannot tell apart from the real one (its own hand, the board and
 # everything it has seen stay the same; the other side's unseen hand cards, both decks' order and the engine's luck are new).
@@ -164,8 +174,8 @@ def newest_model():
 POOL = {}   # persistent envs (creating envs leaks ~2 MB each); a deal is replayed exactly with YCORE.set_duel_seed
 
 
-def get_env(opp, seat, slot):
-    lst = POOL.setdefault((opp, seat), [])
+def get_env(opp, seat, slot, tag=''):
+    lst = POOL.setdefault((opp, seat, tag), [])
     d1, d2 = (a.focus_deck, opp) if seat == 0 else (opp, a.focus_deck)
     while len(lst) <= slot:
         lst.append(ygoenv.make(task_id='YGOPro-v1', env_type='gymnasium', num_envs=1, num_threads=1, seed=len(lst) + 1, deck1=d1, deck2=d2,
@@ -191,11 +201,15 @@ with open(a.code_list) as _f:
         _p = _ln.split()
         if _p and _p[0].isdigit(): CID[int(_p[0])] = _i   # the engine's card id = line number in the code list
 HAND_LOC, CANCEL = 2, 9   # location id of the hand; ActionAct::Cancel (pass / no)
+# Dec 19 (Belal: "make every deal give at least one hand trap"): in real-game line tests the other side's re-dealt opening hand
+# always holds at least one of these when its deck has one (Ash, Ghost Ogre, Droll, Veiler, Fuwalos, Impermanence, Dominus x3).
+HAND_TRAPS = {14558127, 59438930, 94145021, 97268402, 42141493, 10045474, 40366667, 97045737, 6325660}
+HTSTAT = [0, 0]   # test deals whose other side holds a hand trap in its opening hand, test deals
 
 
-def fresh(world, opp, seat, slot):
+def fresh(world, opp, seat, slot, tag=''):
     """world = (player 0's deck order, player 1's deck order, duel seed); first card of an order is drawn first"""
-    e = get_env(opp, seat, slot)
+    e = get_env(opp, seat, slot, tag)
     YCORE.set_forced_hand(0, [int(x) for x in world[0]]); YCORE.set_forced_hand(1, [int(x) for x in world[1]]); YCORE.set_duel_seed(int(world[2]))
     try:
         o, inf = e.reset()
@@ -284,6 +298,11 @@ def sample_world(g, att):
                 if took.get(CID.get(c, -1), 0) > 0: took[CID[c]] -= 1
                 deck.append(c)
         while len(keep) + len(hand) < 5: hand.append(deck.pop(0))
+        if a.hand_trap and not any(c in HAND_TRAPS for c in keep + hand) and hand:
+            ht = [i for i, c in enumerate(deck) if c in HAND_TRAPS]
+            if ht:   # swap a random hand trap from the deck with a random re-dealt hand card (the replay still checks the deal)
+                i = ht[int(rng.integers(0, len(ht)))]; j = int(rng.integers(0, len(hand)))
+                hand[j], deck[i] = deck[i], hand[j]
         O[Q] = keep + hand + deck
         return (O[0], O[1], int(rng.integers(1, 2**31 - 1))), level
     for side, start in ((P, kP), (Q, 5 if level == 'deck' else 0)):
@@ -294,7 +313,7 @@ def sample_world(g, att):
     return (O[0], O[1], g.world0[2]), level
 
 
-def replay_world(e, o, inf, g):
+def replay_world(e, o, inf, g, hist=None):
     """replay the game up to the planned decision on a new deal, move for move by what each move does. A new prompt for
     the other side (a card it now holds could respond) is passed, so what the planned side saw stays true; a recorded pass
     of the other side that is not asked this time is skipped. Returns (obs, info, the other side's observations, ok)."""
@@ -316,6 +335,7 @@ def replay_world(e, o, inf, g):
         else:
             return o, inf, qobs, False
         if tp == Q: qobs.append({k: o[k].copy() for k in K})
+        if hist is not None: hist.append(j)
         o, _, te, tr, inf = e.step(np.array([j], np.int32))
         if te[0] or tr[0]: return o, inf, qobs, False
     else:
@@ -546,15 +566,16 @@ def play_lines(m, games, worlds, jobs, line_of, sink, stat):
         for gi, li, w in wave:
             g = games[gi]; s = slot.get(gi, 0); slot[gi] = s + 1
             world, level, mem2 = worlds[gi][w]
-            e, o, inf = fresh(world, g.opp, g.dseat, g.idx * N + s)
+            e, o, inf = fresh(world, g.opp, g.dseat, g.idx * N + s); hist = []
             if level == 'same' and world is g.world0 and not a.redeal:
                 for act in g.prefix: o, _, _, _, inf = e.step(np.array([act], np.int32))
-                ok = True
+                hist = list(g.prefix); ok = True
             else:
-                o, inf, _, ok = replay_world(e, o, inf, g)
+                o, inf, _, ok = replay_world(e, o, inf, g, hist)
             if not ok: stat[gi]['bad'] += 1; continue
+            HTSTAT[0] += any(c in HAND_TRAPS for c in world[1 - g.seat][:5]); HTSTAT[1] += 1
             mem = g.mem if mem2 is None else (g.mem[0], mem2)
-            rows.append(dict(gi=gi, li=li, e=e, o=o, inf=inf, mem=mem, line=[k for tp, k in line_of(gi, li) if tp == g.seat], ptr=0, on=True, extra=0, n=0, done=False, res=None))
+            rows.append(dict(gi=gi, li=li, e=e, o=o, inf=inf, mem=mem, line=[k for tp, k in line_of(gi, li) if tp == g.seat], ptr=0, on=True, extra=0, n=0, done=False, res=None, world=world, hist=hist))
         _run_real(m, games, rows)
         for r in rows:
             if r['res'] is None: stat[r['gi']]['bad'] += 1
@@ -598,12 +619,69 @@ def _follow(r, g, o, pol):
     _dev(r, 'next main-phase move of the line not available'); return pol
 
 
+HARD = dict(dec=0, changed=0, bad=0, sec=0.0)   # hard-opponent search: decisions searched, moves changed from its top move, replays that failed
+
+
+def _hard_turn(g, o):
+    return a.hard and g.target <= int(o['global_'][0][4]) <= g.target + 1
+
+
+def _hard_moves(m, games, need):
+    """the other side's move at each decision in need = [(row, logits, memory after this decision, side to move)]: best of the
+    top hard_k + hard_extra random candidates, each finished to the end of the turn with top moves and judged by the model's
+    value from that side (or the result, if the game ends). Each candidate replays the row's game from its deal in a spare
+    engine. Returns one move per entry (its top move if the replay did not reproduce the position)."""
+    t_h = time.time(); pairs = []; best = []
+    for ni, (r, lg, mem, tp) in enumerate(need):
+        nl = max(1, int((r['o']['actions_'][0][:, 3] != 0).sum()))
+        pri = torch.softmax(lg[:nl].float(), -1).numpy(); cand = [int(x) for x in np.argsort(-pri)[:a.hard_k]]
+        rest = [x for x in range(nl) if x not in cand]
+        if rest: cand += [int(x) for x in rng.choice(rest, size=min(a.hard_extra, len(rest)), replace=False)]
+        best.append([cand[0], -9.0, False]); pairs += [(ni, c) for c in cand]
+    for c0 in range(0, len(pairs), a.hard_slots):
+        rows2 = []
+        for s, (ni, ca) in enumerate(pairs[c0:c0 + a.hard_slots]):
+            r, _, mem, tp = need[ni]; g = games[r['gi']]
+            e, o, inf = fresh(r['world'], g.opp, g.dseat, s, 'S'); ok = True
+            for act in r['hist']:
+                o, _, te, tr, inf = e.step(np.array([act], np.int32))
+                if te[0] or tr[0]: ok = False; break
+            if not ok or int(inf['to_play'][0]) != tp or vhash(o) != vhash(r['o']): best[ni][2] = True; continue   # not the same position
+            x = dict(ni=ni, ca=ca, e=e, mem=mem, sd=tp, t0=int(o['global_'][0][4]), done=False, val=0.0)
+            o, rw, te, tr, inf = e.step(np.array([ca], np.int32))
+            if te[0] or tr[0]: x['done'] = True; x['val'] = 0.0 if rw[0] == 0 else (1.0 if rw[0] > 0 else -1.0)
+            x['o'], x['inf'] = o, inf; rows2.append(x)
+        for _ in range(400):
+            live = [x for x in rows2 if not x['done']]
+            if not live: break
+            tps = [int(x['inf']['to_play'][0]) for x in live]
+            spl, lgc, vc = forward(m, [x['o'] for x in live], [x['mem'] for x in live], [t == games[need[x['ni']][0]['gi']].seat for t, x in zip(tps, live)])
+            for i, x in enumerate(live):
+                if int(x['o']['global_'][0][4]) > x['t0']: vv = float(vc[i, 0]); x['val'] = vv if tps[i] == x['sd'] else -vv; x['done'] = True; continue
+                x['mem'] = spl[i]
+                nl = max(1, int((x['o']['actions_'][0][:, 3] != 0).sum()))
+                o, rw, te, tr, inf = x['e'].step(np.array([int(lgc[i, :nl].argmax())], np.int32))
+                if te[0] or tr[0]: x['val'] = 0.0 if rw[0] == 0 else (1.0 if (rw[0] > 0) == (tps[i] == x['sd']) else -1.0); x['done'] = True
+                x['o'], x['inf'] = o, inf
+        for x in rows2:
+            b = best[x['ni']]
+            if not b[2] and x['val'] + 1e-6 * rng.random() > b[1]: b[0], b[1] = x['ca'], x['val']
+    out = []
+    for (r, lg, mem, tp), (ca, v, bad) in zip(need, best):
+        nl = max(1, int((r['o']['actions_'][0][:, 3] != 0).sum())); top = int(lg[:nl].argmax())
+        if bad: HARD['bad'] += 1; out.append(top); continue
+        HARD['dec'] += 1; HARD['changed'] += ca != top; out.append(ca)
+    HARD['sec'] += time.time() - t_h
+    return out
+
+
 def _run_real(m, games, rows):
     for it in range(3200):
         live = [r for r in rows if not r['done']]
         if not live: break
         tps = [int(r['inf']['to_play'][0]) for r in live]
         spl, lgc, _ = forward(m, [r['o'] for r in live], [r['mem'] for r in live], [tp == games[r['gi']].seat for tp, r in zip(tps, live)])
+        acts = [None] * len(live); need = []; need_i = []
         for i, r in enumerate(live):
             g = games[r['gi']]
             if r['n'] > 1500: r['res'] = 0.0; r['done'] = True; continue   # very long game: a draw (no guessing)
@@ -611,9 +689,19 @@ def _run_real(m, games, rows):
             if int(r['o']['global_'][0][4]) <= g.target:   # the planned turn: the planned side's line, top moves otherwise
                 act = int(lgc[i, :nl].argmax())
                 if r['on'] and tps[i] == g.seat: act = _follow(r, g, r['o'], act)
+            elif _hard_turn(g, r['o']):   # hard opponent: the turn after the planned one is played at full strength by both sides
+                act = int(lgc[i, :nl].argmax())
             else:
                 act = int(torch.distributions.Categorical(logits=lgc[i, :nl] / a.real_temp).sample()) if (nl > 1 and a.real_temp > 0) else int(lgc[i, :nl].argmax())
-            r['mem'] = spl[i]
+            if tps[i] != g.seat and nl > 1 and _hard_turn(g, r['o']):   # the other side searches its move (hand traps, breaking the board)
+                need.append((r, lgc[i], spl[i], tps[i])); need_i.append(i)
+            acts[i] = act
+        if need:
+            for i, act in zip(need_i, _hard_moves(m, games, need)): acts[i] = act
+        for i, r in enumerate(live):
+            if r['done']: continue
+            g = games[r['gi']]; act = acts[i]
+            r['mem'] = spl[i]; r['hist'].append(act)
             o, rw, te, tr, inf = r['e'].step(np.array([act], np.int32)); r['n'] += 1
             r['o'], r['inf'] = o, inf
             if te[0] or tr[0]:
@@ -705,7 +793,7 @@ while games_done < a.max_games:
             except OSError: pass
         log(f'{games_done} games planned | {dec_tot} decisions, planning changed {100 * ch_tot / max(dec_tot, 1):.0f}%' + (f' ({opp_dec} for the opponents)' if a.opp_plan else '') + f' | whole-turn tries: a sampled try beat the top-move try in {traj_sampled_won}/{traj_games}' + (f' | real games: another line won more games than the top-move line in {real_new}/{real_n} hands, tied in {real_tie} (top-move line won {100 * real_hw[0] / max(real_hw[1], 1):.0f}% of {real_hw[1]} games, learned line {100 * real_lw[0] / max(real_lw[1], 1):.0f}% of {real_lw[1]})' + f', {100 * real_sec / max(time.time() - t0, 1):.0f}% of planning time' + (f', {real_bad} replays off track' if real_bad else '')
                                  + (f' | new deals: ' + ', '.join(f'{100 * real_st[k_] / max(sum(real_st[x] for x in ("full", "swap", "deck", "same")), 1):.0f}% {t_}' for k_, t_ in (('full', 'fully re-dealt'), ('swap', 'unseen cards re-dealt'), ('deck', 'opponent deck only'), ('same', 'real deal'))) + f'; whole line played in {100 * real_st["followed"] / max(real_st["games"], 1):.0f}% of {real_st["games"]} games' if a.redeal else '')
-                                 + (f' | confirmed gain {100 * real_cg / real_n:+.1f} win-% per hand (learned line re-checked on fresh games in {real_cn} hands, still better in {real_ch})' if a.confirm_games else '') if real_n else '') + f' | {(time.time() - t0) / games_done:.1f}s per game | model {mname}' + (f' | engine errors {YCORE.engine_errors()} (last: {YCORE.last_engine_error()})' if hasattr(YCORE, 'engine_errors') and YCORE.engine_errors() else ''))
+                                 + (f' | confirmed gain {100 * real_cg / real_n:+.1f} win-% per hand (learned line re-checked on fresh games in {real_cn} hands, still better in {real_ch})' if a.confirm_games else '') if real_n else '') + (f' | hard opponent: {HARD["dec"]} decisions searched, changed {100 * HARD["changed"] / max(HARD["dec"], 1):.0f}%, {100 * HARD["sec"] / max(time.time() - t0, 1):.0f}% of time' + (f', {HARD["bad"]} replays failed' if HARD['bad'] else '') if a.hard else '') + f' | hand trap in the other side\'s opening hand on {100 * HTSTAT[0] / max(HTSTAT[1], 1):.0f}% of {HTSTAT[1]} test deals' + f' | {(time.time() - t0) / games_done:.1f}s per game | model {mname}' + (f' | engine errors {YCORE.engine_errors()} (last: {YCORE.last_engine_error()})' if hasattr(YCORE, 'engine_errors') and YCORE.engine_errors() else ''))
         shard = []
     if os.path.getmtime(os.path.abspath(__file__)) != MY_MTIME:   # code updated: exit so the launcher restarts the new version
         log('search_worker.py changed on disk - restarting'); sys.exit(0)
