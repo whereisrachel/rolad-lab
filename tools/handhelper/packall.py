@@ -10,8 +10,11 @@
 #   lines/NNN.json    the lines in id order, one base64 text each; a line = 4 lists: step ids, end monsters, end Spell/Trap + Pendulum, cards added to hand and
 #                     kept. A list = count, then items; every number is a base-128 varint (low 7 bits first); cards = index in base.json 'order'
 #   stats.json        draw-weighted guide numbers
+#   old.json          only with env OLD: base64 bit map (bit i & 7 of byte i >> 3 = hand i), hands that still show the older model's line
+# env OLD = LINES_DIR of an older model: used only for hands that have no ok record in LINES_DIR
+# env CACHE = folder for the parsed records, so that the next pack reads only new files; env PACE = seconds of rest per second of parsing (other work on the PC comes first)
 # and MISSING.txt = hand indices without an ok record.
-import sys, os, re, base64, json, gzip, glob, sqlite3, collections, multiprocessing as mp
+import sys, os, re, base64, json, gzip, glob, sqlite3, time, pickle, collections, multiprocessing as mp
 from math import comb
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -103,14 +106,30 @@ def final_board(r, ids):
 
 
 def work(path):
-    from parse import parse, NM
+    cache = os.environ.get('CACHE'); pk = cache and f"{cache}/{re.sub(r'[^A-Za-z0-9]+', '_', path)[-120:]}_{os.path.getsize(path)}.pickle"
+    if pk and os.path.exists(pk): return pickle.load(open(pk, 'rb'))
+    r = read(path)
+    if pk: pickle.dump(r, open(pk + '.part', 'wb'), 4); os.replace(pk + '.part', pk)
+    return r
+
+
+PACE = float(os.environ.get('PACE', 0)); T = [0.0]
+def rest():
+    if PACE and time.perf_counter() - T[0] > .1:
+        if T[0]: time.sleep(min(.1 * PACE, 2))
+        T[0] = time.perf_counter()
+
+
+def read(path):
+    from parse import parse, clean, NM
     out, bad, unk = [], [], collections.Counter()
     byname = {n: i for i, n in NM.items()}; byname.update(DECKNAMES)
     op = gzip.open if path.endswith('.gz') else open
     try:
         with op(path, 'rt', errors='replace') as f:
             for l in f:
-                try: r = json.loads(l)
+                rest()
+                try: r = json.loads(l); r['log'] = clean(r['log'])
                 except Exception: continue
                 if not r.get('ok') or not (r.get('board') or r.get('n') == 0): bad.append(r['i']); continue
                 b, late, u, ch = final_board(r, (byname, NM)); unk.update(u); unk['(boards corrected)'] += ch
@@ -155,10 +174,12 @@ def main():
         if x not in idx: idx[x] = len(table); table.append(x)
         return idx[x]
     hl = [NOLINE] * N; keep = bytearray(N); unknown = collections.Counter(); meta = {}; bad = collections.Counter(); usedmiss = 0
-    files = sorted(glob.glob(lines_dir + '/**/lines_*.jsonl.gz', recursive=True) + glob.glob(lines_dir + '/**/lines_*.jsonl', recursive=True))
+    find = lambda d: sorted(glob.glob(d + '/**/lines_*.jsonl.gz', recursive=True) + glob.glob(d + '/**/lines_*.jsonl', recursive=True))
+    files = find(lines_dir); new = set(files); files += find(os.environ['OLD']) if os.environ.get('OLD') else []; old = set()
     with mp.Pool(procs, init, ({NM[c]: c for c in deck + extra},)) as pool:
         for path, out, b, u in pool.imap(work, files):
-            bad.update(b); unknown.update(u)
+            if path in new: bad.update(b)
+            unknown.update(u)
             for i, h, mask, kept, steps, mz, sz, added, used in out:
                 assert h == H[i], (path, i)
                 if hl[i] != NOLINE: continue
@@ -166,12 +187,14 @@ def main():
                 lid = ident((st, mz, sz, added), LL, LI)
                 assert lid < 1 << 19
                 hl[i] = lid << 5 | mask; keep[i] = kept
+                if path not in new: old.add(i)
                 # the mask against the engine log: a card no longer in hand should have been seen leaving it
                 if any(not mask >> p & 1 and NM[c] not in used for p, c in enumerate(h)): usedmiss += 1
             print(os.path.basename(path), len(out), 'ok', len(b), 'not ok | hands', sum(1 for v in hl if v != NOLINE), 'lines', len(LL), 'steps', len(STL), 'strings', len(SL), flush=True)
     assert not any(k.startswith('FIELD') for k in unknown), unknown
     miss = [i for i in range(N) if hl[i] == NOLINE]
-    open(missing_f, 'w', newline='\n').write('\n'.join(map(str, miss)) + ('\n' if miss else ''))
+    todo = sorted(old.union(miss))      # still to play with the new model
+    open(missing_f, 'w', newline='\n').write('\n'.join(map(str, todo)) + ('\n' if todo else ''))
 
     data = site + '/data'
     for d in ('/lines', '/steps'):
@@ -201,6 +224,10 @@ def main():
     for k in range(0, len(STL), STEPS_PER_FILE): dump(f'steps/{k // STEPS_PER_FILE:03d}.json', rows(STL[k:k + STEPS_PER_FILE]))
     for k in range(0, len(LL), LINES_PER_FILE): dump(f'lines/{k // LINES_PER_FILE:03d}.json', rows([b64(enc(l)) for l in LL[k:k + LINES_PER_FILE]]))
     dump('strings.json', rows(SL))
+    if old:
+        bits = bytearray((N + 7) // 8)
+        for i in old: bits[i >> 3] |= 1 << (i & 7)
+        dump('old.json', json.dumps(b64(bytes(bits))) + '\n')
 
     def kind(c):
         t = TY.get(c, 0)
@@ -219,7 +246,7 @@ def main():
     for t in SL: ids.update(byname[n] for n in re.findall(r'\[\[(.+?)\]\]', t) if n in byname)
     covered = N - len(miss)
     failed = sum(1 for i in miss if bad[i] >= 2)
-    dump('base.json', dict(hands=N, covered=covered, failed=failed, partial=len(miss) > failed, lines=len(LL), linesPerFile=LINES_PER_FILE, stepsPerFile=STEPS_PER_FILE,
+    dump('base.json', dict(hands=N, covered=covered, old=len(old), failed=failed, partial=len(miss) > failed, lines=len(LL), linesPerFile=LINES_PER_FILE, stepsPerFile=STEPS_PER_FILE,
          order=order, arrows={str(c): ARROWS[NM[c]] for c in order if NM[c] in ARROWS}, deck={str(c): n for c, n in sorted(cnt.items())}, cards={str(c): [NM[c], kind(c)] for c in sorted(ids)}))
 
     # ---- guide numbers: every hand weighted by how often it is drawn ----
@@ -252,7 +279,7 @@ def main():
     dump('stats.json', stats)
     print('after the last decision:', dict(unknown))
     sizes = [(os.path.getsize(p), p) for p in glob.glob(site + '/**/*', recursive=True) if os.path.isfile(p)]
-    print(f'{covered}/{N} hands, {len(miss)} missing, {len(bad)} with a failed run, {len(LL)} lines, {len(STL)} steps, {len(SL)} strings; hands whose used cards the log does not show: {usedmiss}')
+    print(f'{covered}/{N} hands, {len(old)} with the older line, {len(miss)} missing, {len(bad)} with a failed run, {len(LL)} lines, {len(STL)} steps, {len(SL)} strings; hands whose used cards the log does not show: {usedmiss}')
     print(f'{len(sizes)} files, {sum(s for s, _ in sizes) / 1e6:.1f} MB, biggest {max(sizes)[0] / 1e6:.2f} MB')
     print({k: v for k, v in stats.items() if not isinstance(v, (list, dict))})
 

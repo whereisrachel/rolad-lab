@@ -27,10 +27,15 @@ def where(spec):
 def card_spec(s):
     mm = re.match(r'^(.*?)\s?\((\w+)\)$', s.strip())
     return (mm.group(1).strip(), mm.group(2)) if mm else (s.strip(), None)
+def clean(log):
+    """the engine names ROLAD's side Agent or Alice, at random per game: always Agent here"""
+    return ['0 Agent' + x[7:] if x[:8] in ('0 Alice ', '0 Alice:') else x for x in log]
+
+
 def parse(rec):
     """-> steps [head, sub-lines, field changes], names used from hand, Deck picks. Field changes = {zone: (card name, face-down?) or None}
     from the start to the end of the step; parse.last_field holds the tracker after the turn."""
-    L = rec['log']; menu = []; prompt = ''; acts = []; cur = None; used = set(); deckpick = collections.Counter()
+    L = clean(rec['log']); menu = []; prompt = ''; acts = []; cur = None; used = set(); deckpick = collections.Counter()
     F = Field(ARROWS); seen = [{}]; last = max((k for k, l in enumerate(L) if l.startswith('### P0')), default=-1); parse.at_last = None
     def close():
         if not acts: return

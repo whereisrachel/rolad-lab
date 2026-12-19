@@ -161,20 +161,21 @@ footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);paddin
     <div class="panel"><h3>Strong opponent</h3><div class="wr" id="g-ws"></div></div>
   </section>
 </main>
-<footer>Lines are the AI's own turn-1 play on the game engine with no opponent interruptions; Nervedo's random banish of the top 3 cards can differ in your game, no Pendulum Summons are used, and win rates are the newest model's (1133.5M).</footer>
+<footer>Lines are the AI's own turn-1 play on the game engine with no opponent interruptions; Nervedo's random banish of the top 3 cards can differ in your game, no Pendulum Summons are used, win rates are against an older version of the AI (317.4M), and the Mediclius win rates are the 1037.1M model's.</footer>
 </div>
 
 <script>
 {
 const DATA = 'data/';
 const MED = 4063756, NOLINE = 0xFFFFFF;
-const WR = [ // deck, normal 1st / 2nd, strong 1st / 2nd
-  ['All five decks', 78, 41, 38, 22], ['Radiant Typhoon', 90, 30, 32, 15], ['LaD Ritual (Chaos Angelechy)', 80, 70, 48, 52], ['Elfnote Ars Magna', 78, 18, 25, 5], ['Toon', 72, 32, 45, 22], ['Angelechy', 70, 55, 38, 18]];
+const WR = [ // deck, strong 1st / 2nd
+  ['All five decks', 46, 24], ['Toon', 60, 15], ['Elfnote Ars Magna', 55, 8], ['LaD Ritual (Chaos Angelechy)', 52, 58], ['Radiant Typhoon', 35, 12], ['Angelechy', 30, 28]];
+const WN = [['All five decks', 83, 49]];
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const count = a => { const m = new Map(); for (const x of a) m.set(x, (m.get(x) || 0) + 1); return m; };
 const pct = (x, d = 0) => (x * 100).toFixed(d) + '%';
-let B, S, HL, G, CARDS, WAYS, KIND = {}, hand = [], job = 0;
+let B, S, HL, OLD, G, CARDS, WAYS, KIND = {}, hand = [], job = 0;
 const nm = c => B.cards[c] ? B.cards[c][0] : String(c);
 const kd = c => B.cards[c] ? B.cards[c][1] : 'eff';
 const chip = c => `<span class="c k-${kd(c)}">${esc(nm(c))}</span>`;
@@ -246,26 +247,7 @@ function rank(h) {
 const sorted = h => h.slice().sort((a, b) => a - b);
 const at = i => HL[3 * i] | HL[3 * i + 1] << 8 | HL[3 * i + 2] << 16;
 
-/* a played hand that shares all the cards its line needed */
-function closest(h) {
-  const tryAll = drop => {
-    const keep = h.filter((_, p) => !drop.includes(p)), fills = [];
-    if (drop.length === 1) for (const a of CARDS) fills.push([a]);
-    else CARDS.forEach((a, i) => { for (let j = i; j < CARDS.length; j++) fills.push([a, CARDS[j]]); });
-    for (const f of fills) {
-      const g = sorted(keep.concat(f)), r = rank(g); if (r < 0) continue;
-      const v = at(r); if (v === NOLINE) continue;
-      const stay = g.filter((_, p) => v >> p & 1);          // the swapped-in cards must have stayed in hand
-      const S2 = count(stay); let ok = true;
-      for (const [c, n] of count(f)) if ((S2.get(c) || 0) < n) { ok = false; break; }
-      if (ok) return { v, used: g.filter((_, p) => !(v >> p & 1)) };
-    }
-    return null;
-  };
-  for (let a = 0; a < 5; a++) { const x = tryAll([a]); if (x) return x; }
-  for (let a = 0; a < 5; a++) for (let b = a + 1; b < 5; b++) { const x = tryAll([a, b]); if (x) return x; }
-  return null;
-}
+const isOld = i => !!OLD && !!(OLD[i >> 3] >> (i & 7) & 1);
 
 /* ---------- helper ---------- */
 function drawHand() {
@@ -278,14 +260,10 @@ async function render() {
   drawHand(); const me = ++job, out = $('out');
   try { localStorage.setItem('rolad-hand', JSON.stringify(hand)); } catch {}
   if (hand.length < 5) { const n = 5 - hand.length; out.innerHTML = `<p>${n === 5 ? 'Pick five cards or deal a random hand.' : `Pick ${n} more card${n > 1 ? 's' : ''}.`}</p>`; return; }
-  const h = sorted(hand), i = rank(h); let v = i < 0 ? NOLINE : at(i), note, used;
-  if (v !== NOLINE) { used = h.filter((_, p) => !(v >> p & 1)); note = `<p class="note">The AI's line for this exact hand.</p>`; }
-  else {
-    const x = B.partial ? closest(h) : null;
-    if (!x) { out.innerHTML = `<p class="note b">No line for this hand${B.partial ? ' yet' : ''}.</p>`; return; }
-    v = x.v; used = x.used;
-    note = `<p class="note w">Closest played hand: this exact hand has no line yet. The AI's line from a hand that needed only ${chips(used)}.</p>`;
-  }
+  const h = sorted(hand), i = rank(h), v = i < 0 ? NOLINE : at(i);
+  if (v === NOLINE) { out.innerHTML = '<p class="note b">No line for this hand yet.</p>'; return; }
+  const used = h.filter((_, p) => !(v >> p & 1));
+  const note = `<p class="note${isOld(i) ? ' w' : ''}">The AI's line for this exact hand${isOld(i) ? ": older model's line, update coming" : ''}.</p>`;
   const slow = setTimeout(() => { if (me === job) out.innerHTML = '<p>Loading the line…</p>'; }, 120);
   try {
     const [ids, mz, sz, added] = await line(v >> 5);
@@ -326,8 +304,8 @@ function guide() {
   openers('mon');
   $('g-weakp').textContent = G.le3Hands ? `${G.le3 < .0005 ? 'Under 0.1%' : pct(G.le3, 1)} of hands end with 3 monsters or fewer. These are the ones you draw most often.` : 'Every hand ends with at least 4 monsters.';
   $('g-weak').innerHTML = G.weak.map(w => `<div class="item"><div class="top"><span><span class="pc">${w.mon}</span> monster${w.mon === 1 ? '' : 's'}</span>${link(w.hand)}</div><div>${chips(w.hand)}</div></div>`).join('');
-  const wr = (a, b) => WR.map(r => `<div class="g"><b>${esc(r[0])}</b>${bar('First', r[a] / 100, r[a] + '%')}${bar('Second', r[b] / 100, r[b] + '%', 1)}</div>`).join('');
-  $('g-wn').innerHTML = wr(1, 2); $('g-ws').innerHTML = wr(3, 4);
+  const wr = a => a.map(([n, f, l]) => `<div class="g"><b>${esc(n)}</b>${bar('First', f / 100, f + '%')}${bar('Second', l / 100, l + '%', 1)}</div>`).join('');
+  $('g-wn').innerHTML = wr(WN); $('g-ws').innerHTML = wr(WR);
 }
 
 function route() {
@@ -341,10 +319,11 @@ async function boot() {
   const [b, hl, st, g] = await Promise.all(['base.json', 'hands.json', 'strings.json', 'stats.json'].map(p => get(p, tick)));
   B = json(b); const hs = json(hl).map(bytes); HL = new Uint8Array(3 * B.hands); hs.reduce((o, a) => (HL.set(a, o), o + a.length), 0); S = json(st); G = json(g);
   for (const c in B.cards) KIND[B.cards[c][0]] = B.cards[c][1];
+  OLD = B.old ? bytes(json(await get('old.json'))) : null;
   setup();
   const R = { eff: 0, pen: 1, rit: 2, spell: 3, trap: 4 };
   $('pick').innerHTML = CARDS.slice().sort((x, y) => (R[kd(x)] ?? 5) - (R[kd(y)] ?? 5) || nm(x).localeCompare(nm(y))).map(c => `<button class="pk k-${kd(c)}" type="button" data-c="${c}"><span>${esc(nm(c))}</span><small></small></button>`).join('');
-  $('stat').textContent = `Best model, 1037.1M. Going first, no interruptions. ${B.partial ? `${B.covered.toLocaleString('en')} of ${B.hands.toLocaleString('en')} opening hands played so far.` : `A line for ${B.covered === B.hands ? 'every one of the' : B.covered.toLocaleString('en') + ' of the'} ${B.hands.toLocaleString('en')} opening hands.`}`;
+  $('stat').textContent = `Best model, 1764.5M. Going first, no interruptions. ${B.old ? `${(B.covered - B.old).toLocaleString('en')} of ${B.hands.toLocaleString('en')} opening hands updated; the rest show the older model's line.` : B.partial ? `${B.covered.toLocaleString('en')} of ${B.hands.toLocaleString('en')} opening hands played so far.` : `A line for ${B.covered === B.hands ? 'every one of the' : B.covered.toLocaleString('en') + ' of the'} ${B.hands.toLocaleString('en')} opening hands.`}`;
   $('pick').onclick = e => { const p = e.target.closest('.pk'); if (p && hand.length < 5) { hand.push(+p.dataset.c); if (hand.length === 5) $('pickbox').open = false; render(); } };
   $('hand').onclick = e => { const p = e.target.closest('.full'); if (p) { hand.splice(+p.dataset.i, 1); $('pickbox').open = true; render(); } };
   $('out').onclick = e => { if (e.target.id === 'retry') render(); };
