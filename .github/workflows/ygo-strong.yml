@@ -15,10 +15,10 @@ env:
 jobs:
   strong:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 240
     strategy:
       fail-fast: false
-      matrix: { opp: [o_elfnote, o_angelechy, o_toon, o_typhoon, o_ladritual] }
+      matrix: { opp: [o_elfnote, o_angelechy, o_toon, o_typhoon, o_ladritual], shard: [0, 1] }   # Dec 19: 2 shards = twice the games
     steps:
       - uses: actions/checkout@v4
         with: { ref: ygoai, path: code }
@@ -34,4 +34,4 @@ jobs:
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu
           pip install -q numpy optree dm-env gym gymnasium msgpack packaging
       - env: { PYTHONPATH: "${{ github.workspace }}/rt/ygo-agent:${{ github.workspace }}/rt/ygo-agent/ygoenv", LD_LIBRARY_PATH: "${{ github.workspace }}/rt/lib" }
-        run: python code/node/gh_strong.py --rt rt --opp ${{ matrix.opp }} --who gh-strong-${{ matrix.opp }} ${{ inputs.rolad != '' && format('--rolad-file panel/{0}', inputs.rolad) || '' }} ${{ inputs.opp_model != '' && format('--opp-model panel/{0}', inputs.opp_model) || '' }}
+        run: python code/node/gh_strong.py --rt rt --opp ${{ matrix.opp }} --who gh-strong-${{ matrix.opp }}-s${{ matrix.shard }} --shard ${{ matrix.shard }} ${{ inputs.rolad != '' && format('--rolad-file panel/{0}', inputs.rolad) || '' }} ${{ inputs.opp_model != '' && format('--opp-model panel/{0}', inputs.opp_model) || '' }}
