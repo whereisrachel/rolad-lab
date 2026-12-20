@@ -39,6 +39,11 @@ p.add_argument('--sil-coef', type=float, default=0.0, help='self-imitation: lear
 p.add_argument('--sil-batches', type=int, default=4); p.add_argument('--sil-buffer', type=int, default=60000)
 p.add_argument('--bc-coef', type=float, default=0.0, help='learn from the self-search worker (search_worker.py) choices (0 = off)')
 p.add_argument('--bc-batches', type=int, default=4); p.add_argument('--bc-buffer', type=int, default=50000)
+# Dec 20 (Belal: hard-opponent line tests stay on every test; fix the memorizing): with the hard opponent the planners send ~20
+# shard files an hour instead of ~280, and --bc-batches 2 kept re-learning the same pool (match with it 70% -> 91%). Planner
+# examples are now learned only as fast as new ones arrive: on average each example is used at most --bc-reuse times
+# (about what 280 files/hour gave). Unused budget carries over, so a burst of new lines is learned right away. 0 = no cap.
+p.add_argument('--bc-reuse', type=float, default=2.0)
 p.add_argument('--demo-coef', type=float, default=0.0, help='learn from demonstrations: the lab\'s engine-tested turn-1 lines replayed in this engine (ckpt-dir/demos, synced from the hub); 0 = off')
 p.add_argument('--demo-batches', type=int, default=1); p.add_argument('--demo-buffer', type=int, default=60000)
 p.add_argument('--hide-card-ids', action='store_true', help='zero card ids in cards_ (behaviour of the original engine)')
@@ -394,7 +399,7 @@ def shard_ms(f):
 class BCBuffer:
     def __init__(self, cap, folder, pattern='shard_*.npz', min_ms=None):
         self.cap = cap; self.folder = folder; self.pattern = pattern; self.min_ms = SHARD_MIN_MS if min_ms is None else min_ms
-        self.seen = set(); self.n = 0; self.pos = 0; self.data = None
+        self.seen = set(); self.n = 0; self.pos = 0; self.data = None; self.added = 0; self.used = 0
     def refresh(self):
         new = [f for f in sorted(glob.glob(os.path.join(self.folder, self.pattern))) if f not in self.seen and shard_ms(f) >= self.min_ms]
         for f in new[-50:]:
@@ -410,7 +415,7 @@ class BCBuffer:
                 m = len(z['act']); idx = (self.pos + np.arange(m)) % self.cap
                 for k in OBS_KEYS: self.data[k][idx] = z[k]
                 self.mem[idx] = z['mem']; self.act[idx] = z['act']
-                self.pos = (self.pos + m) % self.cap; self.n = min(self.n + m, self.cap)
+                self.pos = (self.pos + m) % self.cap; self.n = min(self.n + m, self.cap); self.added += m
             except Exception as ex:
                 log('bad search shard', os.path.basename(f), repr(ex)[:120])
     def sample(self, b):
@@ -490,6 +495,8 @@ def bc_update(buf=None, coef=None, batches=None, stats=None):
     if buf.n < 512: return
     model.train()
     for _ in range(batches):
+        if buf is bcb and args.bc_reuse > 0 and buf.used + 512 > args.bc_reuse * buf.added: break   # no new lines to learn yet
+        buf.used += 512
         o, mem, a = buf.sample(512)
         fa, fs, mask, _ = model.encoder(o)
         _, h = model.lstm(mem, fs)
@@ -650,7 +657,7 @@ while global_step < args.total_steps:
         sps = int((update * N * T) / el)
         log(f'global_step={global_step:,} SPS={sps} games={n_games} avg_len={np.mean(done_lens[-500:]) if done_lens else 0:.0f} '
             f'loss={s[0]:.4f} pg={s[1]:.4f} v={s[2]:.4f} ent={s[3]:.3f} kl={s[4]:.4f} skipped_updates={skipped} '
-            f'lr={cur_lr:.2e} play={t_roll:.1f}s learn={t_learn:.1f}s' + (f' sil_buf={sil.n} sil_adv={np.mean([x[1] for x in sil_stats[-50:]]) if sil_stats else 0:.3f}' if sil is not None else '') + (f' search_buf={bcb.n} search_match={np.mean([x[1] for x in bc_stats[-50:]]) if bc_stats else 0:.3f}' if bcb is not None else '') + (f' demo_buf={dmb.n} demo_match={np.mean([x[1] for x in demo_stats[-50:]]) if demo_stats else 0:.3f}' if dmb is not None else '') + engine_err_note())
+            f'lr={cur_lr:.2e} play={t_roll:.1f}s learn={t_learn:.1f}s' + (f' sil_buf={sil.n} sil_adv={np.mean([x[1] for x in sil_stats[-50:]]) if sil_stats else 0:.3f}' if sil is not None else '') + (f' search_buf={bcb.n} search_reuse={bcb.used / max(bcb.added, 1):.2f} search_match={np.mean([x[1] for x in bc_stats[-50:]]) if bc_stats else 0:.3f}' if bcb is not None else '') + (f' demo_buf={dmb.n} demo_match={np.mean([x[1] for x in demo_stats[-50:]]) if demo_stats else 0:.3f}' if dmb is not None else '') + engine_err_note())
     if global_step - last_save >= args.save_every:
         save(); last_save = global_step
     if args.eval_every and global_step - last_eval >= args.eval_every:
