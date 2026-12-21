@@ -17,6 +17,10 @@ p.add_argument('--rolad-seat', type=int, default=0, help='0 = ROLAD goes first, 
 p.add_argument('--games', type=int, default=50); p.add_argument('--run', required=True)
 p.add_argument('--k', type=int, default=4); p.add_argument('--extra', type=int, default=2); p.add_argument('--plan-turns', type=int, default=2)
 p.add_argument('--seed', type=int, default=1); p.add_argument('--out', default=None); p.add_argument('--max-steps', type=int, default=3000)
+# Dec 21 (Belal chose whole-game thinking): every --think-every-th deal is also played a third time with ROLAD thinking too
+# (the same search on its own decisions of the first --plan-turns turns, judged by its own model). 'think' vs 'strong' on the
+# same deals shows what thinking adds against the searching opponent.
+p.add_argument('--think-every', type=int, default=0, help='0 = off')
 p.add_argument('--opp-model', default=None, help='a FIXED model for the opponent (its moves, its search and its judging); default: the same model for both sides')
 a = p.parse_args()
 import ygoenv
@@ -70,13 +74,14 @@ def _step(model_, ob, mems, mains):
     return [((n1[0][i:i + 1], n1[1][i:i + 1]), (n2[0][i:i + 1], n2[1][i:i + 1])) for i in range(len(mems))], lg, v
 
 
-def forward(obs_list, mems, mains):
+def forward(obs_list, mems, mains, vside=None):
     """one model: as before. With --opp-model each model keeps its own memory of the whole game (mem = (ROLAD model's, opponent
     model's)); moves come from the side to move's own model and values (used only by the opponent's search) from the opponent's model"""
     ob = stack(obs_list)
     if OM is None: return _step(m, ob, mems, mains)
     nR, lgR, _ = _step(m, ob, [x[0] for x in mems], mains)
     nO, lgO, vO = _step(OM, ob, [x[1] for x in mems], mains)
+    if vside == RS: vO = _step(m, ob, [x[0] for x in mems], mains)[2]   # ROLAD thinking judges with its own model
     return [(x, y) for x, y in zip(nR, nO)], torch.where(torch.tensor(mains)[:, None], lgR, lgO), vO
 
 
@@ -85,7 +90,8 @@ turn = lambda o: int(o['global_'][0][4])
 
 
 def search(seed, prefix, o, mem, tp):
-    """the opponent's move at this decision: best of top-k + extra random candidates, each finished to the end of the turn."""
+    """the move of side tp (the opponent, or ROLAD when it thinks too) at this decision: best of top-k + extra random
+    candidates, each finished to the end of the turn."""
     nl = nleg(o); spl, lg, _ = forward([o], [mem], [tp == RS])   # ROLAD is the 'main' player all game (memory slot)
     pri = torch.softmax(lg[0, :nl], -1).numpy(); cand = [int(x) for x in np.argsort(-pri)[:a.k]]
     rest = [x for x in range(nl) if x not in cand]
@@ -95,27 +101,28 @@ def search(seed, prefix, o, mem, tp):
         e, oo, inf = fresh(seed, 1 + j); dn, val = False, 0.0
         for act in prefix + [ca]:
             tpb = int(inf['to_play'][0]); oo, r, te, tr, inf = e.step(np.array([act], np.int32))
-            if te[0] or tr[0]: dn, val = True, (1.0 if (r[0] > 0) == (tpb == OS) else -1.0); break
+            if te[0] or tr[0]: dn, val = True, (1.0 if (r[0] > 0) == (tpb == tp) else -1.0); break
         rows.append([e, oo, inf, spl[0], dn, val])
     for _ in range(300):
         live = [r for r in rows if not r[4]]
         if not live: break
         tps = [int(r[2]['to_play'][0]) for r in live]
-        s2, lg2, v2 = forward([r[1] for r in live], [r[3] for r in live], [t == RS for t in tps])
+        s2, lg2, v2 = forward([r[1] for r in live], [r[3] for r in live], [t == RS for t in tps], tp)
         for i, r in enumerate(live):
-            if turn(r[1]) > t0: vv = float(v2[i, 0]); r[5] = vv if tps[i] == OS else -vv; r[4] = True; continue
+            if turn(r[1]) > t0: vv = float(v2[i, 0]); r[5] = vv if tps[i] == tp else -vv; r[4] = True; continue
             r[3] = s2[i]; oo, rw, te, tr, inf = r[0].step(lg2[i:i + 1].argmax(-1).numpy().astype(np.int32))
-            if te[0] or tr[0]: r[5] = 1.0 if (rw[0] > 0) == (tps[i] == OS) else -1.0; r[4] = True
+            if te[0] or tr[0]: r[5] = 1.0 if (rw[0] > 0) == (tps[i] == tp) else -1.0; r[4] = True
             r[1], r[2] = oo, inf
     return cand[int(np.argmax([r[5] for r in rows]))], int(np.argmax(pri) != cand[int(np.argmax([r[5] for r in rows]))])
 
 
-def play(seed, strong):
+def play(seed, strong, think=False):
     e, o, inf = fresh(seed, 0); mem = ((z(), z()), (z(), z())) if OM is None else (((z(), z()), (z(), z())), ((z(), z()), (z(), z()))); prefix = []; searched = changed = 0; board = None
     for _ in range(a.max_steps):
         tp = int(inf['to_play'][0]); nl = nleg(o)
-        if strong and tp == OS and turn(o) <= a.plan_turns and nl > 1:
-            spl, _, _ = forward([o], [mem], [tp == RS]); act, ch = search(seed, prefix, o, mem, tp); searched += 1; changed += ch
+        if ((strong and tp == OS) or (think and tp == RS)) and turn(o) <= a.plan_turns and nl > 1:
+            spl, _, _ = forward([o], [mem], [tp == RS]); act, ch = search(seed, prefix, o, mem, tp)
+            if tp == OS: searched += 1; changed += ch
             mem = spl[0]   # the search replays the deal in envs 1..C; env 0 keeps this game
         else:
             spl, lg, _ = forward([o], [mem], [tp == RS]); act = int(lg[0, :nl].argmax()); mem = spl[0]
@@ -133,12 +140,16 @@ for g in range(a.games):
     n = play(seed, False); s = play(seed, True)
     if n is None or s is None: continue
     row = dict(opp=a.opp, rolad_first=RS == 0, seed=seed, normal=n['win'], strong=s['win'], searched=s['searched'], changed=s['changed'])
+    if a.think_every and g % a.think_every == 0:
+        t_ = play(seed, True, True)
+        if t_ is not None: row['think'] = t_['win']
     if RS == 0: row.update(medi_n=int(MEDI in n['board']), medi_s=int(MEDI in s['board']), mons_n=len(n['board']), mons_s=len(s['board']), board_s=s['board'])
     res.append(row)
     if out: out.write(json.dumps(row) + '\n'); out.flush()
 nw = np.mean([r['normal'] for r in res]) if res else float('nan'); sw = np.mean([r['strong'] for r in res]) if res else float('nan')
 print('STRONG ' + json.dumps(dict(opp=a.opp, opp_model=os.path.basename(a.opp_model) if a.opp_model else None, rolad_first=RS == 0, games=len(res), normal=round(float(nw), 3), strong=round(float(sw), 3),
-                                  searched=int(sum(r['searched'] for r in res)), changed=int(sum(r['changed'] for r in res)),
+                                  searched=int(sum(r['searched'] for r in res)),
+                                  think_g=int(sum(1 for r in res if 'think' in r)), think_w=int(sum(r['think'] for r in res if 'think' in r)), think_s=int(sum(r['strong'] for r in res if 'think' in r)), changed=int(sum(r['changed'] for r in res)),
                                   # ROLAD going first: strong games split by whether its turn-1 board (after the opponent's searched interruptions) had Mediclius
                                   medi_g=int(sum(r.get('medi_s', 0) for r in res)), medi_w=int(sum(r['strong'] for r in res if r.get('medi_s'))),
                                   nomedi_g=int(sum(1 - r['medi_s'] for r in res if 'medi_s' in r)), nomedi_w=int(sum(r['strong'] for r in res if 'medi_s' in r and not r['medi_s'])),

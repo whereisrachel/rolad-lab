@@ -84,6 +84,15 @@ p.add_argument('--confirm-games', type=int, default=12, help='when another line 
 p.add_argument('--second', type=int, default=1, help='1 = alternate: ROLAD first (plan its turn 1) / ROLAD second (plan its turn 2)')
 p.add_argument('--opp-plan', type=float, default=0.5, help='share of games that plan the opponent instead: its turn 1 when it goes first, '
                'its responses (hand traps) on ROLAD\'s turn 1 when it goes second - so the opponents learn to play like strong players')
+# Dec 21 (Belal: "it needs to be able to think and understand. it needs to PLAY well"; chose whole-game thinking): the batches
+# that were planned decision by decision on one turn now think on every decision of turns 1 to --whole-game, for BOTH sides
+# (ROLAD and its opponent, going first and second): its top --wg-k moves + --wg-extra random ones are each played on to the end
+# of the next turn (--wg-horizon 1: the other side gets its answer, so a move is judged by how it holds up, not by how it
+# looks) with both sides' top moves, judged by the model's value from the mover's side (or the result if the game ends), and
+# the best is played and learned. The whole-turn batches with real-game line tests vs the hard opponent stay as they were.
+p.add_argument('--whole-game', type=int, default=4, help='think on every decision of turns 1..N for both sides in the decision-by-decision batches (0 = old: one planned turn, one side)')
+p.add_argument('--wg-k', type=int, default=3); p.add_argument('--wg-extra', type=int, default=1)
+p.add_argument('--wg-horizon', type=int, default=1, help='each candidate is played on to the end of this many turns after the current one (0 = end of the current turn)')
 a = p.parse_args()
 a.deck, a.code_list, a.ckpt_dir = os.path.abspath(a.deck), os.path.abspath(a.code_list), os.path.abspath(a.ckpt_dir)
 dev = torch.device('cuda' if (a.device == 'auto' and torch.cuda.is_available()) else ('cpu' if a.device == 'auto' else a.device))
@@ -372,11 +381,13 @@ def cat_mem(ms):   # list of ((c,h),(c,h)) per row -> batched pair
 
 
 class Game:
-    def __init__(self, idx, gid, m):
+    def __init__(self, idx, gid, m, wg=False):
         self.idx = idx; self.seed = int(rng.integers(1, 2**31 - 1)); self.opp = opps[int(rng.integers(0, len(opps)))]
         self.dseat = int(gid % 2) if a.second else 0   # ROLAD's player index (0 = goes first); decides how the deal is set up
-        self.oplan = a.opp_plan > 0 and float(rng.random()) < a.opp_plan
-        if self.oplan: self.seat = 1 - self.dseat; self.target = 1   # planned side = the opponent, turn 1 (its combo, or its hand traps)
+        self.wg = wg; self.wg_n = [0, 0]   # whole-game thinking: decisions by ROLAD, by the opponent
+        self.oplan = (not wg) and a.opp_plan > 0 and float(rng.random()) < a.opp_plan
+        if wg: self.seat = self.dseat; self.target = a.whole_game   # every decision of turns 1..N, both sides (memory slot 0 = ROLAD)
+        elif self.oplan: self.seat = 1 - self.dseat; self.target = 1   # planned side = the opponent, turn 1 (its combo, or its hand traps)
         else: self.seat = self.dseat; self.target = 1 if self.seat == 0 else 2
         d0, d1 = (a.focus_deck, self.opp) if self.dseat == 0 else (self.opp, a.focus_deck)   # player 0 goes first
         self.world0 = ([MAIN[d0][int(i)] for i in rng.permutation(len(MAIN[d0]))], [MAIN[d1][int(i)] for i in rng.permutation(len(MAIN[d1]))], self.seed)
@@ -389,7 +400,9 @@ class Game:
     @property
     def turn(self): return int(self.obs['global_'][0][4])
     def n_legal(self): return max(1, int((self.obs['actions_'][0][:, 3] != 0).sum()))
-    def at_decision(self): return self.tp == self.seat and self.turn == self.target and self.n_legal() > 1
+    def at_decision(self):
+        if self.wg: return self.turn <= self.target and self.n_legal() > 1
+        return self.tp == self.seat and self.turn == self.target and self.n_legal() > 1
     def step(self, act, new_mem):
         if self.tp == self.seat: self.phash[len(self.pkeys)] = vhash(self.obs)   # what the planned side saw at each of its moves
         self.pkeys.append((self.tp, okey(self.obs, act)))
@@ -406,14 +419,18 @@ def forward(m, obs_list, mems, mains):
 
 def plan_round(m, games):
     """games all sit at a planned decision: evaluate every candidate of every game in one batched continuation."""
-    split, lg, _ = forward(m, [g.obs for g in games], [g.mem for g in games], [True] * len(games))
+    global wg_sec
+    t_w = time.time()
+    split, lg, _ = forward(m, [g.obs for g in games], [g.mem for g in games], [g.tp == g.seat for g in games])
     rows = []   # [game index, candidate, env, obs, info, mem, done, value]
     for gi, g in enumerate(games):
+        g.sd = g.tp; g.tend = g.turn + a.wg_horizon if g.wg else g.target   # who decides (value from its side); candidates are judged after turn tend
+        kk, ex = (a.wg_k, a.wg_extra) if g.wg else (a.k, a.extra)
         nl = g.n_legal(); pri = torch.softmax(lg[gi, :nl], -1).numpy()
-        cand = [int(x) for x in np.argsort(-pri)[:a.k]]
+        cand = [int(x) for x in np.argsort(-pri)[:kk]]
         rest = [x for x in range(nl) if x not in cand]
-        if rest: cand += [int(x) for x in rng.choice(rest, size=min(a.extra, len(rest)), replace=False)]
-        g.cand = cand; g.greedy = int(lg[gi].argmax()); g.new_mem = split[gi]
+        if rest: cand += [int(x) for x in rng.choice(rest, size=min(ex, len(rest)), replace=False)]
+        g.cand = cand; g.greedy = int(lg[gi, :nl].argmax()); g.new_mem = split[gi]
         for j, ca in enumerate(cand):
             e, o, inf = fresh(g.world0, g.opp, g.dseat, g.idx * (C + 1) + 1 + j)
             dn, val = False, 0.0
@@ -421,7 +438,7 @@ def plan_round(m, games):
                 tpb = int(inf['to_play'][0])
                 o, r, te, tr, inf = e.step(np.array([act], np.int32))
                 if te[0] or tr[0]:
-                    dn, val = True, (1.0 if (r[0] > 0) == (tpb == g.seat) else -1.0); break
+                    dn, val = True, (0.0 if r[0] == 0 else (1.0 if (r[0] > 0) == (tpb == g.sd) else -1.0)); break
             rows.append([gi, ca, e, o, inf, split[gi], dn, val])
     for it in range(200):
         live = [r for r in rows if not r[6]]
@@ -430,20 +447,26 @@ def plan_round(m, games):
         spl, lgc, vc = forward(m, [r[3] for r in live], [r[5] for r in live], [tp == games[r[0]].seat for tp, r in zip(tps, live)])
         for i, r in enumerate(live):
             g = games[r[0]]
-            if int(r[3]['global_'][0][4]) > g.target:   # the planned turn is over: judge with the model's own value, from ROLAD's side
-                vv = float(vc[i, 0]); r[7] = vv if tps[i] == g.seat else -vv; r[6] = True; continue
+            if int(r[3]['global_'][0][4]) > g.tend:   # the look-ahead is over: judge with the model's own value, from the deciding side
+                vv = float(vc[i, 0]); r[7] = vv if tps[i] == g.sd else -vv; r[6] = True; continue
             r[5] = spl[i]
-            o, rw, te, tr, inf = r[2].step(lgc[i:i + 1].argmax(-1).numpy().astype(np.int32))
+            nl = max(1, int((r[3]['actions_'][0][:, 3] != 0).sum()))
+            o, rw, te, tr, inf = r[2].step(np.array([int(lgc[i, :nl].argmax())], np.int32))
             if te[0] or tr[0]:
-                r[7] = 1.0 if (rw[0] > 0) == (tps[i] == g.seat) else -1.0; r[6] = True
+                r[7] = 0.0 if rw[0] == 0 else (1.0 if (rw[0] > 0) == (tps[i] == g.sd) else -1.0); r[6] = True
             r[3], r[4] = o, inf
     for gi, g in enumerate(games):
         vals = [r[7] for r in rows if r[0] == gi]
-        best = g.cand[int(np.argmax(vals))]
-        mem = torch.cat([g.mem[0][0], g.mem[0][1]], -1)[0].cpu().numpy()   # ROLAD is the 'main' player: its memory is r1
+        best = g.cand[int(np.argmax([v + 1e-6 * rng.random() for v in vals]))]
+        own = g.mem[0] if g.sd == g.seat else g.mem[1]   # the deciding side's own memory (the planned side is the 'main' player: r1)
+        mem = torch.cat([own[0], own[1]], -1)[0].cpu().numpy()
         g.rec.append(({k: g.obs[k][0].copy() for k in K}, mem, best))
         if best != g.greedy: g.changed += 1
+        if g.wg:
+            g.wg_n[g.sd != g.dseat] += 1; WG['dec'] += 1; WG['changed'] += best != g.greedy
+            WG['turn'][min(g.turn, a.whole_game) - 1] += 1
         g.step(best, g.new_mem)
+    if any(g.wg for g in games): wg_sec += time.time() - t_w
 
 
 def traj_round(m, games, real=False):
@@ -761,6 +784,7 @@ def advance(m, games):
             g.step(int(lg[i].argmax()), split[i])
 
 
+WG = dict(dec=0, changed=0, turn=[0] * max(1, a.whole_game)); wg_sec = 0.0; wg_games = 0
 real_st = dict(full=0, swap=0, deck=0, same=0, games=0, followed=0); real_cn = 0; real_cg = 0.0; real_ch = 0
 nbatch = 0; traj_games = 0; traj_sampled_won = 0; real_n = 0; real_new = 0; real_hw = [0, 0]; real_lw = [0, 0]; real_bad = 0; real_sec = 0.0; real_tie = 0
 restart_trainer_after_next_save()
@@ -771,8 +795,8 @@ while games_done < a.max_games:
     if m is None:
         time.sleep(60); m, mname = newest_model(); continue
     try:
-        batch = [Game(i, gid + i, m) for i in range(a.parallel)]; gid += a.parallel; nbatch += 1
-        traj = a.traj_every > 0 and nbatch % a.traj_every == 0
+        traj = a.traj_every > 0 and (nbatch + 1) % a.traj_every == 0
+        batch = [Game(i, gid + i, m, wg=a.whole_game > 0 and not traj) for i in range(a.parallel)]; gid += a.parallel; nbatch += 1
         real = traj and a.real_every > 0 and (nbatch // a.traj_every) % a.real_every == 0
         while True:
             advance(m, batch)
@@ -793,7 +817,7 @@ while games_done < a.max_games:
     except Exception as ex:
         log('batch failed:', repr(ex)[:300]); continue
     for g in batch:
-        shard += g.rec; ch_tot += g.changed; dec_tot += len(g.rec); opp_dec += len(g.rec) if g.oplan else 0
+        shard += g.rec; ch_tot += g.changed; dec_tot += len(g.rec); opp_dec += len(g.rec) if g.oplan else g.wg_n[1]; wg_games += g.wg
     games_done += len(batch)
     if games_done - last_shard >= a.shard_games and shard:
         last_shard = games_done
@@ -806,7 +830,7 @@ while games_done < a.max_games:
             except OSError: pass
         log(f'{games_done} games planned | {dec_tot} decisions, planning changed {100 * ch_tot / max(dec_tot, 1):.0f}%' + (f' ({opp_dec} for the opponents)' if a.opp_plan else '') + f' | whole-turn tries: a sampled try beat the top-move try in {traj_sampled_won}/{traj_games}' + (f' | real games: another line won more games than the top-move line in {real_new}/{real_n} hands, tied in {real_tie} (top-move line won {100 * real_hw[0] / max(real_hw[1], 1):.0f}% of {real_hw[1]} games, learned line {100 * real_lw[0] / max(real_lw[1], 1):.0f}% of {real_lw[1]})' + f', {100 * real_sec / max(time.time() - t0, 1):.0f}% of planning time' + (f', {real_bad} replays off track' if real_bad else '')
                                  + (f' | new deals: ' + ', '.join(f'{100 * real_st[k_] / max(sum(real_st[x] for x in ("full", "swap", "deck", "same")), 1):.0f}% {t_}' for k_, t_ in (('full', 'fully re-dealt'), ('swap', 'unseen cards re-dealt'), ('deck', 'opponent deck only'), ('same', 'real deal'))) + f'; whole line played in {100 * real_st["followed"] / max(real_st["games"], 1):.0f}% of {real_st["games"]} games' if a.redeal else '')
-                                 + (f' | confirmed gain {100 * real_cg / real_n:+.1f} win-% per hand (learned line re-checked on fresh games in {real_cn} hands, still better in {real_ch})' if a.confirm_games else '') if real_n else '') + (f' | hard opponent: {HARD["dec"]} decisions searched, changed {100 * HARD["changed"] / max(HARD["dec"], 1):.0f}%, {100 * HARD["sec"] / max(time.time() - t0, 1):.0f}% of time' + (f', {HARD["bad"]} replays failed' if HARD['bad'] else '') if a.hard else '') + f' | hand trap in the other side\'s opening hand on {100 * HTSTAT[0] / max(HTSTAT[1], 1):.0f}% of {HTSTAT[1]} test deals' + f' | {(time.time() - t0) / games_done:.1f}s per game | model {mname}' + (f' | engine errors {YCORE.engine_errors()} (last: {YCORE.last_engine_error()})' if hasattr(YCORE, 'engine_errors') and YCORE.engine_errors() else ''))
+                                 + (f' | confirmed gain {100 * real_cg / real_n:+.1f} win-% per hand (learned line re-checked on fresh games in {real_cn} hands, still better in {real_ch})' if a.confirm_games else '') if real_n else '') + (f' | hard opponent: {HARD["dec"]} decisions searched, changed {100 * HARD["changed"] / max(HARD["dec"], 1):.0f}%, {100 * HARD["sec"] / max(time.time() - t0, 1):.0f}% of time' + (f', {HARD["bad"]} replays failed' if HARD['bad'] else '') if a.hard else '') + (f' | whole-game thinking: {WG["dec"]} decisions in {wg_games} games (turns ' + '/'.join(str(x) for x in WG['turn']) + f'), both sides, look-ahead to the end of turn+{a.wg_horizon}, changed {100 * WG["changed"] / max(WG["dec"], 1):.0f}%, {100 * wg_sec / max(time.time() - t0, 1):.0f}% of time' if a.whole_game else '') + f' | hand trap in the other side\'s opening hand on {100 * HTSTAT[0] / max(HTSTAT[1], 1):.0f}% of {HTSTAT[1]} test deals' + f' | {(time.time() - t0) / games_done:.1f}s per game | model {mname}' + (f' | engine errors {YCORE.engine_errors()} (last: {YCORE.last_engine_error()})' if hasattr(YCORE, 'engine_errors') and YCORE.engine_errors() else ''))
         shard = []
     if os.path.getmtime(os.path.abspath(__file__)) != MY_MTIME:   # code updated: exit so the launcher restarts the new version
         log('search_worker.py changed on disk - restarting'); sys.exit(0)
