@@ -15,7 +15,7 @@ env:
 jobs:
   strong:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 300   # Dec 21: ROLAD-thinking games add ~50%
     strategy:
       fail-fast: false
       matrix: { opp: [o_elfnote, o_angelechy, o_toon, o_typhoon, o_ladritual], shard: [0, 1] }   # Dec 19: 2 shards = twice the games
