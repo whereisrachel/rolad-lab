@@ -1,0 +1,50 @@
+name: deck-test
+# Deck test (Dec 22, Belal OK'd): changed ROLAD lists vs v8.1 on the same deals, full games, both sides thinking.
+# Runs only from branch deck-tests, when decktest/request.json changes. Frozen model fixed/best-1764.5M.pt from ygoai-panel.
+# At most 12 jobs at once. Results are kept as artifacts; decktest/report.py adds them up.
+on:
+  push:
+    branches: [deck-tests]
+    paths: ['decktest/request.json']
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: { firsts: "${{ steps.p.outputs.firsts }}", lists: "${{ steps.p.outputs.lists }}", per: "${{ steps.p.outputs.per }}", round: "${{ steps.p.outputs.round }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'P'
+          import json
+          r = json.load(open('decktest/request.json')); n = r['deals_per_job']
+          print('firsts=' + json.dumps(list(range(r['first_deal'], r['first_deal'] + r['deals'], n)))); print('lists=' + r['lists']); print(f'per={n}'); print(f"round={r['round']}")
+          P
+  games:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix: { first: "${{ fromJSON(needs.plan.outputs.firsts) }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: code }
+      - uses: actions/checkout@v4
+        with: { ref: ygoai-runtime, path: rtpkg }
+      - uses: actions/checkout@v4
+        with: { ref: ygoai-panel, path: panel }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: |
+          mkdir rt && tar -xzf rtpkg/ygoai-runtime.tar.gz -C rt
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q numpy optree dm-env gym gymnasium msgpack packaging
+      - env: { PYTHONPATH: "${{ github.workspace }}/rt/ygo-agent:${{ github.workspace }}/rt/ygo-agent/ygoenv", LD_LIBRARY_PATH: "${{ github.workspace }}/rt/lib", OMP_NUM_THREADS: '1' }
+        run: python code/decktest/deck_eval.py panel/fixed/best-1764.5M.pt --run rt/run --first ${{ matrix.first }} --deals ${{ needs.plan.outputs.per }} --lists "${{ needs.plan.outputs.lists }}" --procs 4 --minutes 335 --out res.jsonl
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "round${{ needs.plan.outputs.round }}-${{ matrix.first }}", path: res.jsonl, retention-days: 90 }
