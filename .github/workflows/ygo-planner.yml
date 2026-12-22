@@ -9,6 +9,8 @@ name: ygo-planner
 # other 7 are left for the tests (strong-opponent test 5, eval 1, bug check 1) and short jobs, so they don't wait.
 # Dec 22 (Belal: "Add 4 planners (36)"): 36 planner machines; about 6 slots sat idle outside the morning strong tests, which
 # now wait a little longer for slots.
+# Dec 22 evening (Belal: "Start, borrow 9 planners"): 27 planners for about 2 days while the deck tests (branch deck-tests,
+# up to 12 jobs) run; restore 36 when they're done.
 # The keeper starts the tests when they're due (GitHub's own timers skipped runs): bug check every 3 h, full games +
 # ladder every 4 h, strong-opponent test once a day after 09:17 UTC, plus (Dec 10, Belal OK) the same test against the frozen
 # opponent model fixed/best-317.4M.pt from branch ygoai-panel, so ROLAD's own progress shows; and (Dec 15, Belal: fix all the
@@ -57,7 +59,7 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      matrix: { m: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36] }
+      matrix: { m: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27] }
     steps:
       - uses: actions/checkout@v4
         with: { ref: ygoai, path: code }
