@@ -92,6 +92,9 @@ p.add_argument('--opp-plan', type=float, default=0.5, help='share of games that 
 # the best is played and learned. The whole-turn batches with real-game line tests vs the hard opponent stay as they were.
 p.add_argument('--whole-game', type=int, default=4, help='think on every decision of turns 1..N for both sides in the decision-by-decision batches (0 = old: one planned turn, one side)')
 p.add_argument('--wg-k', type=int, default=3); p.add_argument('--wg-extra', type=int, default=1)
+# Dec 22 (Belal: "Raise it to about half"): whole-game batches took ~8% of planner time at 1 per line-test batch (a line-test
+# batch takes ~11x longer). Now --wg-batches whole-game batches run per line-test batch, so each gets about half the time.
+p.add_argument('--wg-batches', type=int, default=11, help='whole-game batches per line-test batch (used when --whole-game > 0)')
 p.add_argument('--wg-horizon', type=int, default=1, help='each candidate is played on to the end of this many turns after the current one (0 = end of the current turn)')
 a = p.parse_args()
 a.deck, a.code_list, a.ckpt_dir = os.path.abspath(a.deck), os.path.abspath(a.code_list), os.path.abspath(a.ckpt_dir)
@@ -795,9 +798,9 @@ while games_done < a.max_games:
     if m is None:
         time.sleep(60); m, mname = newest_model(); continue
     try:
-        traj = a.traj_every > 0 and (nbatch + 1) % a.traj_every == 0
+        traj = a.traj_every > 0 and (nbatch + 1) % ((a.wg_batches + 1) if a.whole_game > 0 else a.traj_every) == 0
         batch = [Game(i, gid + i, m, wg=a.whole_game > 0 and not traj) for i in range(a.parallel)]; gid += a.parallel; nbatch += 1
-        real = traj and a.real_every > 0 and (nbatch // a.traj_every) % a.real_every == 0
+        real = traj and a.real_every > 0 and (nbatch // ((a.wg_batches + 1) if a.whole_game > 0 else a.traj_every)) % a.real_every == 0
         while True:
             advance(m, batch)
             at = [g for g in batch if not g.done and g.at_decision()]
