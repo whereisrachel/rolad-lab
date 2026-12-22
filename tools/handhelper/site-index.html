@@ -97,6 +97,7 @@ ul.sub{margin:4px 0 0;padding-left:16px;display:grid;gap:3px;font-size:14px;colo
 .key{display:flex;gap:16px;font-size:14px;color:var(--muted)}
 .key span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--accent);margin-right:6px;vertical-align:-1px}
 .key span+span::before{background:var(--c-trap)}
+#dl{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 16px}#dl[hidden]{display:none}#dlmsg{color:var(--muted);font-size:14px}
 footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:12px}
 </style>
 </head>
@@ -161,6 +162,7 @@ footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);paddin
     <div class="panel"><h3>Strong opponent</h3><div class="wr" id="g-ws"></div></div>
   </section>
 </main>
+<!--dl--><p id="dl" hidden><button class="btn" id="dlb" type="button">Download this guide as HTML</button><span id="dlmsg">One file, about 29 MB. Opens in any browser, no internet needed.</span></p><!--/dl-->
 <footer>Lines are the AI's own turn-1 play on the game engine with no opponent interruptions; Nervedo's random banish of the top 3 cards can differ in your game, no Pendulum Summons are used, win rates are against an older version of the AI (317.4M), and the Mediclius win rates are the 1037.1M model's.</footer>
 </div>
 
@@ -204,7 +206,7 @@ function field(F, was, label) {
 async function get(path, onBytes) {
   for (let t = 0; ; t++) {
     try {
-      const r = await fetch(DATA + path); if (!r.ok) throw new Error(r.status);
+      const r = await (self.OFF ? self.OFF(path) : fetch(DATA + path)); if (!r.ok) throw new Error(r.status);
       if (!onBytes || !r.body) return await r.arrayBuffer();
       const rd = r.body.getReader(), parts = [];
       for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); onBytes(value.length); }
@@ -335,6 +337,25 @@ async function boot() {
   try { const s = JSON.parse(localStorage.getItem('rolad-hand')); if (Array.isArray(s) && s.length === 5 && rank(s) >= 0) hand = s; } catch {}
   if (hand.length === 5) render(); else deal();
 }
+(async () => { // download button: only where the page can save files
+  const dl = self.OFF ? null : await window.claude?.use?.('downloads').catch(() => null); if (!dl) return;
+  const msg = $('dlmsg'), btn = $('dlb'); $('dl').hidden = false;
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try {
+      msg.textContent = 'Getting the file…';
+      const r = await fetch('ROLAD-PP-Fiendsmith.html'); if (!r.ok) throw { code: 'fetch' };
+      const rd = r.body.getReader(), parts = []; let n = 0;
+      for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; msg.textContent = `Getting the file… ${(n / 1e6).toFixed(1)} MB`; }
+      msg.textContent = 'Saving…';
+      await dl.save({ filename: 'ROLAD PP Fiendsmith.html', data: new Blob(parts) });
+      msg.textContent = 'Saved. Open it in any browser.';
+    } catch (e) {
+      msg.textContent = e?.code === 'declined' ? 'Not saved.' : e?.code === 'host_unavailable' ? 'This app cannot save files. Open the guide in a browser or on a computer to download it.' : 'Could not save the file. Try again.';
+    }
+    btn.disabled = false;
+  };
+})();
 boot().catch(e => { $('stat').textContent = 'Could not load the lines. Reload the page to try again.'; $('out').innerHTML = ''; console.error(e); });
 }
 </script>
