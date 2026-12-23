@@ -1,0 +1,37 @@
+checked 2026-12-23 22:14 UTC
+lease: ('pc', 22, 'min left')
+disk free GB: 37.7 | files: 1534
+newest ck: ck-002590328832-pc-1798063896.pt 2 min old
+newest model: model-002590328832-pc.pt 3 min old
+shards stored: 1500 | last hour: 53 {'gh-planner-1': 2, 'gh-planner-10': 2, 'gh-planner-11': 2, 'gh-planner-12': 1, 'gh-planner-13': 2, 'gh-planner-14': 2, 'gh-planner-15': 2, 'gh-planner-16': 2, 'gh-planner-17': 2, 'gh-planner-18': 2, 'gh-planner-19': 2, 'gh-planner-2': 3, 'gh-planner-20': 2, 'gh-planner-21': 2, 'gh-planner-22': 2, 'gh-planner-23': 2, 'gh-planner-24': 2, 'gh-planner-25': 2, 'gh-planner-26': 2, 'gh-planner-27': 2, 'gh-planner-3': 2, 'gh-planner-4': 1, 'gh-planner-5': 2, 'gh-planner-6': 2, 'gh-planner-7': 2, 'gh-planner-8': 2, 'gh-planner-9': 2}
+planner lines (newest 3):
+  2026-12-23T22:01:00Z gh-planner-14: 2 shards uploaded so far, model model-002588805120-pc.pt
+  2026-12-23T22:01:07Z gh-planner-3: 2 shards uploaded so far, model model-002588805120-pc.pt
+  2026-12-23T22:01:12Z gh-planner-6: 2 shards uploaded so far, model model-002588805120-pc.pt
+latest bugcheck: 2026-12-23T19:46:02Z pc: BUGCHECK PASS (quick, pc, 21s): replay exact: ok - ok | fingerprint: ok - 36/36 match goldens | hidden: ok - ok | no-card options: ok - 0 card-selection options without a card | option cap: ok - 0 decisions at or over 128 options | data: ok - 10 files, 17301 examples; problems none | model: ok - gpu_1798054907_2571.5M.pt: non-finite weights 0; move probabilities ok True; values -0.41..0.53 on 200 positions | trainlog: ok - 30 recent lines normal | engine errors: ok - 0 games ended by an engine error
+latest bugcheck: 2026-12-23T20:55:31Z gh-bugcheck: BUGCHECK PASS (full, cloud, 53s): replay exact: ok - ok | fingerprint: ok - 36/36 match goldens | hidden: ok - ok | no-card options: ok - 0 card-selection options without a card | option cap: ok - 0 decisions at or over 128 options | inputs: ok - 157741 options checked in 150 games; mismatches {}; training!=verbose 0; ids>=999 0; menus>128 0; spec fallbacks 0 | data: ok - 8 files, 15978 examples; problems none | model: ok - model-002580170752-pc.pt: non-finite weights 0; move probabilities ok True; values -0.46..0.51 on 200 positions | engine errors: ok - 0 games ended by an engine error
+last pc lines:
+  2026-12-22T22:45:16Z pc: BUGCHECK PASS (quick, pc, 21s): replay exact: ok - ok | fingerprint: ok - 36/36 match goldens | hidden: ok - ok | no-card options: ok - 0 card-selection options without a card | option cap: ok - 0 decisions at or ov
+  2026-12-23T01:45:17Z pc: BUGCHECK PASS (quick, pc, 21s): replay exact: ok - ok | fingerprint: ok - 36/36 match goldens | hidden: ok - ok | no-card options: ok - 0 card-selection options without a card | option cap: ok - 0 decisions at or ov
+  2026-12-23T04:47:09Z pc: BUGCHECK PASS (quick, pc, 22s): replay exact: ok - ok | fingerprint: ok - 36/36 match goldens | hidden: ok - ok | no-card options: ok - 0 card-selection options without a card | option cap: ok - 0 decisions at or ov
+  2026-12-23T07:47:10Z pc: BUGCHECK PASS (quick, pc, 22s): replay exact: ok - ok | fingerprint: ok - 36/36 match goldens | hidden: ok - ok | no-card options: ok - 0 card-selection options without a card | option cap: ok - 0 decisions at or ov
+  2026-12-23T10:45:53Z pc: BUGCHECK PASS (quick, pc, 21s): replay exact: ok - ok | fingerprint: ok - 36/36 match goldens | hidden: ok - ok | no-card options: ok - 0 card-selection options without a card | option cap: ok - 0 decisions at or ov
+  2026-12-23T13:45:59Z pc: BUGCHECK PASS (quick, pc, 21s): replay exact: ok - ok | fingerprint: ok - 36/36 match goldens | hidden: ok - ok | no-card options: ok - 0 card-selection options without a card | option cap: ok - 0 decisions at or ov
+  2026-12-23T16:47:31Z pc: BUGCHECK PASS (quick, pc, 24s): replay exact: ok - ok | fingerprint: ok - 36/36 match goldens | hidden: ok - ok | no-card options: ok - 0 card-selection options without a card | option cap: ok - 0 decisions at or ov
+  2026-12-23T19:46:02Z pc: BUGCHECK PASS (quick, pc, 21s): replay exact: ok - ok | fingerprint: ok - 36/36 match goldens | hidden: ok - ok | no-card options: ok - 0 card-selection options without a card | option cap: ok - 0 decisions at or ov
+oracle lines:
+  2026-12-23T19:52:02Z oracle-rolad-lab: specs: arch aarch64, 2 cores (Neoverse-N1), RAM 11925 MB, avail 11107 MB, disk free 36G, Ubuntu 24.04.5 LTS, python 3.12.3, load 0.07 0.11 0.09
+  2026-12-23T19:52:02Z oracle-rolad-lab: busiest: node 1.1%; node 0.3%; gomon 0.0%; kworker/0:0-events 0.0%; 
+  2026-12-23T20:52:23Z oracle-rolad-lab: specs: arch aarch64, 2 cores (Neoverse-N1), RAM 11925 MB, avail 11088 MB, disk free 36G, Ubuntu 24.04.5 LTS, python 3.12.3, load 0.12 0.10 0.09
+  2026-12-23T20:52:23Z oracle-rolad-lab: busiest: node 1.1%; node 0.3%; fwupd 0.2%; gomon 0.0%; 
+  2026-12-23T21:52:43Z oracle-rolad-lab: specs: arch aarch64, 2 cores (Neoverse-N1), RAM 11925 MB, avail 11111 MB, disk free 36G, Ubuntu 24.04.5 LTS, python 3.12.3, load 0.07 0.14 0.10
+  2026-12-23T21:52:43Z oracle-rolad-lab: busiest: node 1.1%; node 0.3%; gomon 0.0%; kworker/1:1+events 0.0%; 
+log (routine planner lines left out):
+  2026-12-23T13:47:37Z gh-demos: ladder model-002522777600-pc.pt (2522.8M), share of games won vs past bests (400 each): vs best-209.3M 82%, vs best-227.1M 79%, vs best-234.6M 70%
+  2026-12-23T15:09:12Z gh-bugcheck: BUGCHECK PASS (full, cloud, 72s): replay exact: ok - ok | fingerprint: ok - 36/36 match goldens | hidden: ok - ok | no-card options: ok - 0 card-selection options without a card | option cap: ok - 0 decisions at or over 128 options | inputs: ok - 148860 options chec
+  2026-12-23T16:47:31Z pc: BUGCHECK PASS (quick, pc, 24s): replay exact: ok - ok | fingerprint: ok - 36/36 match goldens | hidden: ok - ok | no-card options: ok - 0 card-selection options without a card | option cap: ok - 0 decisions at or over 128 options | data: ok - 10 files, 19515 examples; proble
+  2026-12-23T18:02:33Z gh-demos: full games model-002556807168-pc.pt (2556.8M), ROLAD win % going 1st/2nd, 200 games each: angelechy 75/34, elfnote 78/18, ladritual 84/72, toon 81/34, typhoon 74/31 | avg 78/38
+  2026-12-23T18:12:47Z gh-demos: ladder model-002556807168-pc.pt (2556.8M), share of games won vs past bests (400 each): vs best-209.3M 83%, vs best-227.1M 78%, vs best-234.6M 73%
+  2026-12-23T18:36:54Z gh-bugcheck: BUGCHECK PASS (full, cloud, 67s): replay exact: ok - ok | fingerprint: ok - 36/36 match goldens | hidden: ok - ok | no-card options: ok - 0 card-selection options without a card | option cap: ok - 0 decisions at or over 128 options | inputs: ok - 150348 options chec
+  2026-12-23T19:46:02Z pc: BUGCHECK PASS (quick, pc, 21s): replay exact: ok - ok | fingerprint: ok - 36/36 match goldens | hidden: ok - ok | no-card options: ok - 0 card-selection options without a card | option cap: ok - 0 decisions at or over 128 options | data: ok - 10 files, 17301 examples; proble
+  2026-12-23T20:55:31Z gh-bugcheck: BUGCHECK PASS (full, cloud, 53s): replay exact: ok - ok | fingerprint: ok - 36/36 match goldens | hidden: ok - ok | no-card options: ok - 0 card-selection options without a card | option cap: ok - 0 decisions at or over 128 options | inputs: ok - 157741 options chec
