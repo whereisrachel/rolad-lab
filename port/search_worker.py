@@ -94,7 +94,8 @@ p.add_argument('--whole-game', type=int, default=4, help='think on every decisio
 p.add_argument('--wg-k', type=int, default=3); p.add_argument('--wg-extra', type=int, default=1)
 # Dec 22 (Belal: "Raise it to about half"): whole-game batches took ~8% of planner time at 1 per line-test batch (a line-test
 # batch takes ~11x longer). Now --wg-batches whole-game batches run per line-test batch, so each gets about half the time.
-p.add_argument('--wg-batches', type=int, default=11, help='whole-game batches per line-test batch (used when --whole-game > 0)')
+# Measured Dec 22 with 11: whole-game got 70% of the time (55-85% per machine), so 5 per line-test batch for about half.
+p.add_argument('--wg-batches', type=int, default=5, help='whole-game batches per line-test batch (used when --whole-game > 0)')
 p.add_argument('--wg-horizon', type=int, default=1, help='each candidate is played on to the end of this many turns after the current one (0 = end of the current turn)')
 a = p.parse_args()
 a.deck, a.code_list, a.ckpt_dir = os.path.abspath(a.deck), os.path.abspath(a.code_list), os.path.abspath(a.ckpt_dir)
