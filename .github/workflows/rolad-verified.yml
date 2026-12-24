@@ -1,0 +1,51 @@
+name: ROLAD isolated verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/rolad-verified.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: rolad-isolated-verification
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4a935223fc6a6aca7a83c4005317cf2a2c97d647
+          path: code
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 1e7b3c972e1a34d149d635bc9840a4050e231d87
+          path: runtime
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: b95201988410e3fca0f268938d258e123cc1e644
+          path: models
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare pinned engine
+        run: |
+          mkdir rt
+          tar -xzf runtime/ygoai-runtime.tar.gz -C rt
+          python -m pip install -q torch==2.9.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -q numpy optree dm-env gym gymnasium msgpack packaging
+      - name: Verify invariance and identical replays using archived weights
+        env:
+          PYTHONPATH: "${{ github.workspace }}/rt/ygo-agent:${{ github.workspace }}/rt/ygo-agent/ygoenv"
+          LD_LIBRARY_PATH: "${{ github.workspace }}/rt/lib"
+          ROLAD_RUN: "${{ github.workspace }}/rt/run"
+          OMP_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+        run: |
+          python code/verified/test_contracts.py
+          python code/verified/checks.py models/fixed/best-1764.5M.pt evidence --depth 16
+          test -s evidence/passed.json
