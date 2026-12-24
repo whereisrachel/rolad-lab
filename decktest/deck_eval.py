@@ -49,9 +49,12 @@ def deal(i, run):
     return opp, seat, mine, theirs, int(rng.integers(1, 2**31 - 1))
 
 
-def change(order, ch, i):
+def change(order, ch, i, k=6):
     import numpy as np
-    rng = np.random.default_rng([777, i]); o = list(order); add = list(ch.get('add', []))
+    rng = np.random.default_rng([777, i]); o = list(order)
+    if ch.get('reshuffle'):   # check with a known answer: the same list and opening hand, the rest of the deck in a new order; must tie with v8.1
+        rest = o[k:]; return o[:k] + [rest[int(x)] for x in rng.permutation(len(rest))]
+    add = list(ch.get('add', []))
     for c in ch.get('cut', []):
         k = int(rng.choice([j for j, x in enumerate(o) if x == c]))
         if add: o[k] = add.pop(0)
@@ -80,7 +83,8 @@ def worker(a, q, out):
         return [(tuple(x[i:i + 1] for x in r1), tuple(x[i:i + 1] for x in r2)) for i in range(len(obs))], lg, v
 
     def game(i, name):
-        opp, RS, mine, theirs, seed = deal(i, a.run); mine = change(mine, a.changes[name], i)
+        opp, RS, mine, theirs, seed = deal(i, a.run); mine = change(mine, a.changes[name], i, 5 + RS)
+        if a.changes[name].get('reshuffle'): seed = seed % (2**31 - 2) + 1   # and new engine luck
         d = ('dt_' + name, opp) if RS == 0 else (opp, 'dt_' + name); O = (mine, theirs) if RS == 0 else (theirs, mine)
         envs = [ygoenv.make(task_id='YGOPro-v1', env_type='gymnasium', num_envs=1, num_threads=1, seed=j + 1, deck1=d[0], deck2=d[1], max_options=128,
                             n_history_actions=32, play_mode='self', async_reset=False, greedy_reward=False, timeout=600, oppo_info=False, player=-1) for j in range(C + 1)]
@@ -139,10 +143,11 @@ def worker(a, q, out):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(); p.add_argument('model'); p.add_argument('--run', required=True); p.add_argument('--first', type=int, required=True); p.add_argument('--deals', type=int, required=True)
-    p.add_argument('--lists', default='all', help='all, or names separated by commas (v8.1 is always played)'); p.add_argument('--procs', type=int, default=4); p.add_argument('--out', required=True)
+    p.add_argument('--lists', default='all', help='all, or names separated by commas (v8.1 is always played)'); p.add_argument('--no-base', type=int, default=0, help='1 = v8.1 already played these deals'); p.add_argument('--procs', type=int, default=4); p.add_argument('--out', required=True)
     p.add_argument('--k', type=int, default=4); p.add_argument('--extra', type=int, default=2); p.add_argument('--plan-turns', type=int, default=2); p.add_argument('--minutes', type=float, default=330)
     a = p.parse_args(); a.model, a.run = os.path.abspath(a.model), os.path.abspath(a.run); L = json.load(open(os.path.join(HERE, 'lists.json')))
     names = list(L) if a.lists == 'all' else ['v8.1'] + [x for x in a.lists.split(',') if x != 'v8.1']
+    if a.no_base: names = [n for n in names if n != 'v8.1']
     a.changes = {n: L[n] for n in names}; write_lists(a.run, a.changes)
     ctx = mp.get_context('spawn'); q, out = ctx.Queue(), ctx.Queue(); jobs = [(i, n) for i in range(a.first, a.first + a.deals) for n in names]
     for j in jobs: q.put(j)

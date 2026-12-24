@@ -1,7 +1,7 @@
 name: deck-test
 # Deck test (Dec 22, Belal OK'd): changed ROLAD lists vs v8.1 on the same deals, full games, both sides thinking.
 # Runs only from branch deck-tests, when decktest/request.json changes. Frozen model fixed/best-1764.5M.pt from ygoai-panel.
-# At most 12 jobs at once. Results are kept as artifacts; decktest/report.py adds them up.
+# "parallel" in the request = most jobs at once. Results are kept as artifacts; decktest/report.py adds them up.
 on:
   push:
     branches: [deck-tests]
@@ -12,7 +12,7 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    outputs: { firsts: "${{ steps.p.outputs.firsts }}", lists: "${{ steps.p.outputs.lists }}", per: "${{ steps.p.outputs.per }}", round: "${{ steps.p.outputs.round }}" }
+    outputs: { firsts: "${{ steps.p.outputs.firsts }}", lists: "${{ steps.p.outputs.lists }}", per: "${{ steps.p.outputs.per }}", round: "${{ steps.p.outputs.round }}", par: "${{ steps.p.outputs.par }}", nobase: "${{ steps.p.outputs.nobase }}" }
     steps:
       - uses: actions/checkout@v4
       - id: p
@@ -20,7 +20,7 @@ jobs:
           python3 - >> "$GITHUB_OUTPUT" <<'P'
           import json
           r = json.load(open('decktest/request.json')); n = r['deals_per_job']
-          print('firsts=' + json.dumps(list(range(r['first_deal'], r['first_deal'] + r['deals'], n)))); print('lists=' + r['lists']); print(f'per={n}'); print(f"round={r['round']}")
+          print('firsts=' + json.dumps(list(range(r['first_deal'], r['first_deal'] + r['deals'], n)))); print('lists=' + r['lists']); print(f'per={n}'); print(f"round={r['round']}"); print(f"par={r.get('parallel', 3)}"); print(f"nobase={r.get('no_base', 0)}")
           P
   games:
     needs: plan
@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 355
     strategy:
       fail-fast: false
-      max-parallel: 12
+      max-parallel: ${{ fromJSON(needs.plan.outputs.par) }}
       matrix: { first: "${{ fromJSON(needs.plan.outputs.firsts) }}" }
     steps:
       - uses: actions/checkout@v4
@@ -44,7 +44,7 @@ jobs:
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu
           pip install -q numpy optree dm-env gym gymnasium msgpack packaging
       - env: { PYTHONPATH: "${{ github.workspace }}/rt/ygo-agent:${{ github.workspace }}/rt/ygo-agent/ygoenv", LD_LIBRARY_PATH: "${{ github.workspace }}/rt/lib", OMP_NUM_THREADS: '1' }
-        run: python code/decktest/deck_eval.py panel/fixed/best-1764.5M.pt --run rt/run --first ${{ matrix.first }} --deals ${{ needs.plan.outputs.per }} --lists "${{ needs.plan.outputs.lists }}" --procs 4 --minutes 335 --out res.jsonl
+        run: python code/decktest/deck_eval.py panel/fixed/best-1764.5M.pt --run rt/run --first ${{ matrix.first }} --deals ${{ needs.plan.outputs.per }} --lists "${{ needs.plan.outputs.lists }}" --no-base ${{ needs.plan.outputs.nobase }} --procs 4 --minutes 335 --out res.jsonl
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "round${{ needs.plan.outputs.round }}-${{ matrix.first }}", path: res.jsonl, retention-days: 90 }
