@@ -98,7 +98,7 @@ def sample_game(match, w, models, rng):
             # Selection depends only on the actor's own choices.
             picks.append(
                 (
-                    State(match, seat, w[0][seat][:5], tuple(history), a.view(o)),
+                    State.observe(match, seat, w[0][seat][:5], history, o),
                     features(base, o, prev, rank),
                     act,
                     value,

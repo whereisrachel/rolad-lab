@@ -9,8 +9,11 @@ import arena as a
 import numpy as np
 from buffer import Ledger
 from league import interval, schedule, validate
+from paired import contrast
 from playtest import variant
+from pressure import Committee, rehearsal_world
 from search import Budget, State, propose
+from sequence import apprentice_first
 
 
 class Retention(unittest.TestCase):
@@ -105,6 +108,105 @@ class Games(unittest.TestCase):
             o["actions_"][0, :, 3] = 1
             with self.assertRaises(a.Invalid):
                 a.legal(o)
+
+    def test_sixth_and_hidden_facts(self):
+        m = a.Match("o", 1)
+        o = {k: np.zeros((1, 12, 16), np.uint8) for k in a.K}
+        o["global_"] = np.zeros((1, 23), np.uint8)
+        o["global_"][0, 4] = 2
+        for i in range(6):
+            o["cards_"][0, i, :3] = [0, i + 1, 2]
+        o["cards_"][0, 6, :6] = [0, 7, 2, 0, 1, 7]
+        o["cards_"][0, 7, :6] = [0, 8, 4, 1, 1, 6]
+        o["cards_"][0, 8, :6] = [0, 9, 5, 1, 1, 1]
+        with patch.object(a, "IDS", {i: i for i in range(1, 10)}, create=True):
+            s = State.observe(m, 1, (1, 2, 3, 4, 5), [], o)
+            self.assertEqual(s.draw, (6,))
+            self.assertEqual(s.exposed, ((5, 1, 9),))
+            for orders, _ in propose(s, Budget()):
+                self.assertEqual(orders[1][:6], (1, 2, 3, 4, 5, 6))
+                self.assertCountEqual(orders[0], self.deck["o"])
+                self.assertCountEqual(orders[1], self.deck[a.FOCUS])
+            o["global_"][0, 4] = 1
+            self.assertFalse(State.observe(m, 1, (1, 2, 3, 4, 5), [], o).draw)
+
+    def test_paired_wins(self):
+        sample = [(1, 1), (0, 0)] + [(0, 1)] * 6
+        result = contrast(sample)
+        self.assertEqual(result["wins"], [1, 7])
+        self.assertEqual(result["paired_two_sided"], 0.03125)
+        self.assertEqual(contrast([(1, 1)])["paired_two_sided"], 1)
+        with self.assertRaises(a.Invalid):
+            contrast([])
+
+    def test_rehearsal_does_not_receive_the_table(self):
+        match = a.Match("o", 1)
+        seen = (1, 2, 3, 4, 5)
+        simulated = rehearsal_world(match, seen)
+        self.assertEqual(simulated, rehearsal_world(match, seen))
+        self.assertEqual(simulated[0][0][:5], seen)
+        self.assertCountEqual(simulated[0][1], self.deck[a.FOCUS])
+        with self.assertRaises(a.Invalid):
+            rehearsal_world(match, self.deck["o"])
+
+    def test_committee_uses_restricted_menu(self):
+        class Expert:
+            def __init__(self, i):
+                self.id = str(i)
+                self.vote = int(i == 0)
+
+            def zero(self):
+                return 0
+
+            def predict(self, o, mem, restrict):
+                opts = [0, 1]
+                return (
+                    mem + 1,
+                    opts if self.vote == 0 else opts[::-1],
+                    0.0,
+                    np.array([1.0 - self.vote, float(self.vote), 1e6]),
+                )
+
+        c = Committee([Expert(i) for i in range(3)])
+        mem = c.zero()
+        next_mem, rank, _, scores = c.predict({"global_": np.array([[0, 0, 0, 0, 2]])}, mem)
+        self.assertEqual(rank, [0, 1])
+        self.assertEqual(next_mem, [1, 1, 1])
+        self.assertEqual(c.stats["override"], 1)
+        self.assertTrue(np.isneginf(scores[2]))
+        with self.assertRaises(a.Invalid):
+            Committee([Expert(1)] * 3)
+
+    def test_apprentice_trigger(self):
+        o = {k: np.zeros((1, 3, 12), np.uint8) for k in ("cards_", "actions_")}
+        o["global_"] = np.zeros((1, 23), np.uint8)
+        o["global_"][0, 4] = 2
+        o["actions_"][0, :2, 0] = [1, 2]
+        o["actions_"][0, :2, 3] = 1
+        o["actions_"][0, :2, 4] = [8, 3]
+        o["cards_"][0, :, 1] = [1, 2, 3]
+        o["cards_"][0, :, 2] = 2
+        with patch.object(a, "IDS", {1: 17473466, 2: 30603688, 3: 24088928}, create=True):
+            self.assertEqual(apprentice_first(o, [0, 1]), 1)
+            self.assertEqual(apprentice_first(o, [0]), 0)
+            o["cards_"][0, 2, 4] = 1
+            self.assertEqual(apprentice_first(o, [0, 1]), 0)
+            o["cards_"][0, 2, 4] = 0
+            o["global_"][0, 4] = 4
+            self.assertEqual(apprentice_first(o, [0, 1]), 0)
+
+    def test_duplicate_opponent_hands_do_not_count(self):
+        from search import evaluate
+
+        s = State(self.m, 0, (1, 2, 3, 4, 5), (), "root")
+        w = a.deal(self.m, "duplicate", 0)
+        with (
+            patch("search.propose", return_value=[w, w]),
+            patch("search.replay", return_value=(None, None, [0, 1], 1)),
+        ):
+            result = evaluate(s, [], Budget(2, 2, 2))
+            self.assertIsNone(result["choice"])
+            self.assertEqual(result["accepted"], 1)
 
     def test_errors_quarantined(self):
         class Fake:

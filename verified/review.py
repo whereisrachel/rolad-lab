@@ -71,11 +71,16 @@ def public_position(o):
 def export(folder, out):
     summarize(folder)
     plan = json.loads((folder / "plan.json").read_text())
+    rows = [json.loads(line) for line in (folder / "pairs.jsonl").read_text().splitlines()]
+    write_packet(plan, rows, out)
+
+
+def write_packet(plan, rows, out):
+    """Render previously validated pairs, keeping choices and outcomes out of the HTML."""
     out.mkdir(parents=True, exist_ok=False)
     seen = set()
     with (out / "blind.jsonl").open("x") as sheet, (out / "private-key.jsonl").open("x") as key:
-        for line in (folder / "pairs.jsonl").read_text().splitlines():
-            row = json.loads(line)
+        for row in rows:
             foe, s, i, stress = row["key"]
             m = a.Match(foe, s)
             e, o, tp = a.fresh(m, a.deal(m, plan["split"], i, stress), "review")

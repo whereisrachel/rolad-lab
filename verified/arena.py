@@ -8,6 +8,7 @@ import os
 import random
 import sqlite3
 import sys
+import tempfile
 import time
 from collections import Counter
 from dataclasses import dataclass
@@ -89,11 +90,21 @@ def init(run):
             40 <= len(m) <= 60 and len(e) <= 15 and all(0 < index.get(x, 1000) < 999 for x in m + e),
             "untrained or ambiguous ID / invalid list " + name,
         )
-    init_ygopro("YGOPro-v1", "english", str(RUN / "decks"), str(codes))
+    db = Path(sys.modules["ygoai.utils"].__file__).resolve().parents[1] / "assets/locale/en/cards.cdb"
+    if sys.platform == "win32":
+        # Native SQLite opens a database per worker. Avoid reader-lock
+        # contention on Windows with a byte-identical private startup copy.
+        with tempfile.TemporaryDirectory(prefix="rolad-card-") as td:
+            local = Path(td) / "cards.cdb"
+            local.write_bytes(db.read_bytes())
+            require(hashfile(local) == hashfile(db), "database copy mismatch")
+            decks = {p.stem: str(p) for p in (RUN / "decks").glob("*.ydk")}
+            core.init_module(str(local), str(codes), decks)
+    else:
+        init_ygopro("YGOPro-v1", "english", str(RUN / "decks"), str(codes))
     ENGINE = hashfile(core.__file__)
     MAP = hashfile(codes)
     MODEL_CODE = hashfile(PORT / "model.py")
-    db = Path(sys.modules["ygoai.utils"].__file__).resolve().parents[1] / "assets/locale/en/cards.cdb"
     with sqlite3.connect(db.as_uri() + "?mode=ro&immutable=1", uri=True) as c:
         NAMES = dict(c.execute("select id,name from texts"))
         PEND = {i for (i,) in c.execute("select id from datas where type & 16777216")}

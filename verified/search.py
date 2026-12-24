@@ -3,6 +3,7 @@
 import math
 import random
 import statistics
+from collections import Counter
 from dataclasses import dataclass
 
 import arena as a
@@ -16,6 +17,97 @@ class State:
     opening: tuple
     history: tuple
     current: str
+    draw: tuple = ()
+    exposed: tuple = ()
+    sets: int = 0
+
+    @classmethod
+    def observe(cls, match, side, opening, history, o):
+        """Use only this player's observation. Hints bias proposals, never acceptance."""
+        opening = tuple(opening)
+        hand, exposed = [], []
+        sets = 0
+        for c in o["cards_"][0]:
+            code = a.IDS.get(256 * int(c[0]) + int(c[1]))
+            if c[4] and c[2] == 4 and not code:
+                sets += 1
+            if not code:
+                continue
+            if not c[4] and c[2] == 2:
+                hand.append(code)
+            if (
+                c[4]
+                and c[2] in (3, 4, 5, 6)
+                and c[5] in (1, 4, 5)
+                and code in a.DECK[match.names[1 - side]]
+            ):
+                exposed.append((int(c[2]), int(c[3]), code))
+        draw = ()
+        if side == 1 and o["global_"][0, 4] == 2:
+            added = list((Counter(hand) - Counter(opening)).elements())
+            if (
+                len(added) == 1
+                and added[0] in a.DECK[match.names[side]]
+                and opening.count(added[0]) < a.DECK[match.names[side]].count(added[0])
+            ):
+                draw = tuple(added)
+        return cls(match, side, opening, tuple(history), a.view(o), draw, tuple(exposed), sets)
+
+
+# Hints from the open lists only. Reserve slots for interaction when
+# multiple starters would usually make a very different end board.
+STARTERS = {
+    "o_elfnote": (13597785, 90875418, 97556336, 10266279),
+    "o_angelechy": (13068112, 80565021, 35726888),
+    "o_ladritual": (98684220, 80565021, 13068112),
+    "o_toon": (45536531, 89997728, 91500017, 7293697),
+    "o_typhoon": (80538047, 54143349, 20508881),
+}
+SETTABLE = {10045474, 14883228, 30271097, 48130397, 53094821, 6325660, 40366667, 97045737}
+
+
+def hypothesis(state, rng, i):
+    # The earliest graveyard cards are often starters or costs. Sometimes they
+    # are mills instead. Mix in unconstrained hands as well as other zones.
+    if not state.exposed or i % 6 == 5:
+        return ()
+    deck = a.DECK[state.match.names[1 - state.side]]
+    grave = [c for zone, _, c in sorted(state.exposed) if zone == 5]
+    pool = list(dict.fromkeys(grave + [c for _, _, c in state.exposed]))
+    starts = [c for c in STARTERS.get(state.match.names[1 - state.side], ()) if c in pool]
+    if starts and i % 6 < 4:
+        known = starts[:1]
+        if i % 6 in (0, 1, 2) and 35726888 in grave and 35726888 not in known:
+            known.append(35726888)
+        elif i % 6 == 1 and len(starts) > 1:
+            known.append(rng.choice(starts[1:]))
+        rest = list(deck)
+        for code in known:
+            rest.remove(code)
+        backrow = [c for c in rest if c in SETTABLE]
+        sets = rng.sample(backrow, min(state.sets, len(backrow), 5 - len(known)))
+        for code in sets:
+            rest.remove(code)
+        reactive = [c for c in rest if c in a.TRAPS and (i % 6 not in (0, 1, 2) or c not in SETTABLE)]
+        if len(reactive) >= 5 - len(known) - len(sets):
+            hand = known + sets + rng.sample(reactive, 5 - len(known) - len(sets))
+            rng.shuffle(hand)
+            return tuple(hand)
+    known = pool[:1]
+    if len(pool) > 1 and i % 6 in (1, 2, 3):
+        known += rng.sample(pool[1:], min(len(pool) - 1, 1 + (i % 6 == 3)))
+    if i % 6 == 4:
+        known = rng.sample(pool, min(len(pool), 2))
+    rest = list(deck)
+    for code in known:
+        rest.remove(code)
+    if i % 6 in (0, 1, 2):
+        inert = [c for c in rest if c not in pool]
+        if len(inert) >= 5:
+            rest = inert
+    hand = known + rng.sample(rest, 5 - len(known))
+    rng.shuffle(hand)
+    return tuple(hand)
 
 
 @dataclass(frozen=True)
@@ -33,9 +125,11 @@ def propose(state, budget):
     rng = random.Random(
         a.canonical(["belief-v1", budget.seed, state.side, state.current, state.history])
     )
-    for _ in range(budget.attempts):
+    for i in range(budget.attempts):
+        prefix = state.opening + state.draw
+        guess = hypothesis(state, rng, i)
         orders = tuple(
-            a.shuffle(a.DECK[d], rng, state.opening if j == state.side else ())
+            a.shuffle(a.DECK[d], rng, prefix if j == state.side else guess)
             for j, d in enumerate(state.match.names)
         )
         yield orders, rng.randrange(1, 2**31)
@@ -89,8 +183,12 @@ def evaluate(state, models, budget):
         "bad search budget",
     )
     proposals = []
+    hands = set()
     candidates = None
     for _attempt, world in enumerate(propose(state, budget), 1):
+        opponent_hand = tuple(sorted(world[0][1 - state.side][:5]))
+        if opponent_hand in hands:
+            continue
         root = replay(state, world, models)
         if root is None:
             continue
@@ -102,10 +200,12 @@ def evaluate(state, models, budget):
                 rest, min(len(rest), budget.extra)
             )
         proposals.append(world)
+        hands.add(opponent_hand)
         if len(proposals) == budget.worlds:
             break
     result = dict(
         accepted=len(proposals),
+        distinct_hands=len(hands),
         attempts=_attempt,
         view=state.current,
         choice=None,
@@ -150,7 +250,7 @@ class Planner:
         sig = a.view(o)
         act = rank[0]
         if len(rank) > 1 and len(self.decisions) < self.limit:
-            state = State(self.match, self.side, self.opening, tuple(self.history), sig)
+            state = State.observe(self.match, self.side, self.opening, self.history, o)
             result = evaluate(state, self.models, self.budget)
             for row in result["scores"]:
                 row["label"] = a.label(o, row["action"])
