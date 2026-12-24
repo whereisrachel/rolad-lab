@@ -1,0 +1,51 @@
+name: ROLAD replacement board shard
+on:
+  push:
+    branches: [second-seat-20261224]
+    paths: [".github/workflows/board-replacement.yml"]
+permissions:
+  contents: read
+jobs:
+  paired:
+    name: Board ${{ matrix.deck }}-${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        deck: [2]
+        shard: [6]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: code
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 1e7b3c972e1a34d149d635bc9840a4050e231d87
+          path: runtime
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: b95201988410e3fca0f268938d258e123cc1e644
+          path: models
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare pinned engine
+        run: |
+          mkdir rt
+          tar -xzf runtime/ygoai-runtime.tar.gz -C rt
+          python -m pip install -q torch==2.9.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -q numpy optree dm-env gym gymnasium msgpack packaging
+      - name: Compare four future decisions and full outcomes
+        env:
+          PYTHONPATH: "${{ github.workspace }}/rt/ygo-agent:${{ github.workspace }}/rt/ygo-agent/ygoenv"
+          LD_LIBRARY_PATH: "${{ github.workspace }}/rt/lib"
+          ROLAD_RUN: "${{ github.workspace }}/rt/run"
+          OMP_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+        run: |
+          python -u code/verified/board_data.py models/fixed/best-1764.5M.pt ${{ matrix.deck }} ${{ matrix.shard }}
