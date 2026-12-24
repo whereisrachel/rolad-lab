@@ -48,6 +48,8 @@ python verified/intervention.py /tmp/challenge /tmp/fixed-board --same-board
 python verified/sequence.py /tmp/timing --prepare /tmp/challenge --split unique-c
 for i in 0 1 2 3; do python verified/sequence.py /tmp/timing --shard "$i" || exit 1; done
 python verified/sequence.py /tmp/timing
+for i in 0 1 2 3; do python verified/transfer.py /tmp/timing /tmp/partners --shard "$i" || exit 1; done
+python verified/transfer.py /tmp/timing /tmp/partners
 ```
 
 * Paired runs twenty natural deals per matchup. Four games per deal isolate the old opponent pool, matchup-specific opponents, matchup-specific ROLAD pilots and the effect of adding one search at the first turn-two idle menu with multiple options. The locked example requires two distinct matching hands within six attempts. It compares the top two moves for 32 steps, keeping the original move unless the mean improves by more than 0.12 with no sampled reversal. A truncated rollout uses the critic. A changed move alone earns no win credit.
@@ -56,6 +58,8 @@ python verified/sequence.py /tmp/timing
 * Board checks require a saved trial with rollouts and matching runtime and model hashes. They compare coverage at the saved roots and re-evaluate one root with a different hidden opponent opening and engine seed. They fail if no hidden twin qualifies or any score changes. Root checks reuse development games. Keep them separate from both fresh panels.
 * Intervention repeats a particular six-card opening against Toon. It compares an initial Nervedo activation with an Apprentice Illusion Magician Special Summon, then lets the same recurrent policy continue. If either action is unavailable, both arms keep the baseline. The default samples twenty new opposing deals. The same-board mode keeps the original opposing deal and engine seed and reshuffles only ROLAD's remaining pile eight times. These correlated cases test sensitivity to hidden cards. They do not measure the natural win rate.
 * Sequence compares the unmodified incumbent with a single optional opening rule. Against Toon on turn two, at the first idle menu, if the model would activate Nervedo and holds Skull Archfiend of Chaos, try an available Apprentice Illusion Magician Special Summon. All subsequent choices use the same policy. The primary drill holds the original six cards fixed. The secondary drill samples the other three cards and shuffles the six draw positions. Both use forty fresh deals each. Keep this rule experimental and report all pairs, including those where it never triggers.
+
+The partner drill compares the same timing rule on 24 new Toon deals. The last three slots stay fixed, including the Apprentice draw. The first three slots keep their original cards, swap one at a time or swap all three. Replacements are sampled without replacement from deck copies outside the original six card identities. A swap exchanges the chosen opening card with its replacement in the unseen pile. The five comparisons share opposing deals and engine seeds. Treat the results as correlated diagnostics. The fixed split is for reproducibility and cannot provide new independent evidence on reruns.
 
 ### Boundaries
 

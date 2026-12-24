@@ -14,6 +14,7 @@ from playtest import variant
 from pressure import Committee, rehearsal_world
 from search import Budget, State, propose
 from sequence import apprentice_first
+from transfer import SIX, scenarios
 
 
 class Retention(unittest.TestCase):
@@ -191,9 +192,27 @@ class Games(unittest.TestCase):
             self.assertEqual(apprentice_first(o, [0]), 0)
             o["cards_"][0, 2, 4] = 1
             self.assertEqual(apprentice_first(o, [0, 1]), 0)
+
             o["cards_"][0, 2, 4] = 0
             o["global_"][0, 4] = 4
             self.assertEqual(apprentice_first(o, [0, 1]), 0)
+
+    def test_partner_swaps(self):
+        m = a.Match("o", 1)
+        self.deck[a.FOCUS] = SIX + tuple(range(47))
+        for i in range(24):
+            samples = list(scenarios(m, i))
+            self.assertEqual(samples, list(scenarios(m, i)))
+            self.assertEqual(len(samples), 5)
+            (foe, base), seed = samples[0][1]
+            self.assertEqual(base[:6], SIX)
+            for j, (_, ((other, own), rng)) in enumerate(samples):
+                self.assertEqual((other, rng), (foe, seed))
+                self.assertCountEqual(own, base)
+                self.assertEqual(own[3:6], SIX[3:])
+                self.assertEqual(
+                    [k for k in range(3) if own[k] != base[k]], [[], [0], [1], [2], [0, 1, 2]][j]
+                )
 
     def test_duplicate_opponent_hands_do_not_count(self):
         from search import evaluate
