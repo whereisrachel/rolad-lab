@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>ROLAD · Blind play review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0e1a22;color:#e7ebee;font:16px/1.5 system-ui}
+main{max-width:1080px;margin:auto;padding:32px 5%}header,nav,.list{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header,nav{justify-content:space-between}small,#progress{font:600 13px monospace;color:#78d5c3;letter-spacing:1px}
+h1{font-size:clamp(23px,4vw,36px);letter-spacing:-.04em;margin:22px 0 0}h2{font-size:17px;margin:20px 0 10px}
+p,summary{color:#adbec9}button,select,textarea{font:inherit;border:1px solid #3f5865;border-radius:6px;background:#1a2c38;color:inherit;padding:10px}
+button,summary,select{cursor:pointer}button:hover{border-color:#78d5c3}#export{background:#89e4cb;color:#03221f;font-weight:700}
+section{background:#14252f;padding:4px 20px 20px;border-radius:12px;margin:15px 0}
+textarea{width:100%;margin:10px 0}.opt{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid #283d49}
+.card{color:#d8e6ec;background:#223744;padding:5px 10px;border-radius:5px;font-size:14px}.card b{color:#92cbbb}
+:focus-visible{outline:3px solid #ffd176}button:disabled{opacity:.45}#state{color:#efc577}
+</style><main>
+<header><small>ROLAD &nbsp; / &nbsp; BLIND REVIEW</small><span id="progress"></span></header>
+<h1 id="heading">Play review</h1><p id="context"></p>
+<nav><button id="prev">← Previous</button><select id="goto" aria-label="Choose position"></select><button id="next">Next →</button></nav>
+<section id="field"></section><details><summary>Earlier choices by ROLAD</summary><ol id="prior"></ol></details>
+<section><h2>Which plays are sound?</h2>
+<p>Mark every acceptable alternative. Flag clear blunders separately. Leave ambiguous positions open. The players’ choices and results are hidden.</p>
+<div id="options"></div></section>
+<select aria-label="Skill" id="category"><option value="">Select skill</option><option>Opening</option><option>Sequencing</option><option>Interruption</option><option>Playing second</option><option>Recovery</option><option>Resource management</option><option>Lethal</option><option>Placement</option><option>Other</option></select>
+<textarea id="reason" rows="3" placeholder="Explain the line and the response you expect." aria-label="Reason"></textarea>
+<nav><span id="state"></span><button id="export">Export review</button></nav>
+<p>Offline practice packet. Export before closing to keep your judgments. No answers are sent anywhere. Only the player’s view is shown. Some engine prompts lack card text or chain context.</p>
+</main><script>
+const rows=/*PACKET*/[], el=id=>document.getElementById(id)
+let at=0
+function add(parent,tag,text,cls){const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;parent.append(n);return n}
+function update(){
+ const r=rows[at];r.category=el('category').value;r.reason=el('reason').value
+ const done=rows.filter(x=>x.acceptable.length&&x.category&&x.reason.trim()).length
+ el('progress').textContent=done+' / '+rows.length+' REVIEWED'
+ el('state').textContent=done===rows.length?'Complete':'In progress · export saves partial work'
+}
+function show(i){
+ at=i;let r=rows[i],p=r.position;el('goto').value=i
+ el('heading').textContent='ROLAD vs '+r.foe.slice(2).toUpperCase()
+ el('context').textContent='Going '+(r.seat?'second':'first')+'   ·   Turn '+p.turn+'   ·   LP '+p.lp.join(' / ')+'   ·   Opponent hand '+p.counts[8]
+ el('prev').disabled=!i;el('next').disabled=i===rows.length-1
+ for(let k of ['prior','options','field'])el(k).replaceChildren()
+ for(let side of ['opponent','self']){
+  add(el('field'),'h2',side==='self'?'Your cards':'Opponent’s field')
+  let list=add(el('field'),'div','','list')
+  for(let c of p.field.filter(x=>x.player===side)){
+   let node=add(list,'span','','card');add(node,'b',c.area+(c.slot?' '+c.slot:'')+' · ');add(node,'span',c.name)
+  }
+  if(!list.children.length)add(list,'span','No visible cards')
+ }
+ r.prior_own_choices.forEach(x=>add(el('prior'),'li',x))
+ for(const x of r.options){
+  let line=add(el('options'),'div','','opt');add(line,'span',x.label)
+  let pick=add(line,'select','');pick.setAttribute('aria-label',x.label)
+  for(let k of ['Unmarked','Acceptable','Critical error'])add(pick,'option',k)
+  pick.selectedIndex=r.acceptable.includes(x.choice)?1:r.critical_errors.includes(x.choice)?2:0
+  pick.onchange=()=>{for(let [j,k] of ['acceptable','critical_errors'].entries()){
+    r[k]=r[k].filter(t=>t!==x.choice);if(pick.selectedIndex===j+1)r[k].push(x.choice)
+  }update()}
+ }
+ el('reason').value=r.reason;el('category').value=r.category;update()
+}
+rows.forEach((r,i)=>add(el('goto'),'option','Position '+(i+1)).value=i)
+el('prev').onclick=()=>show(at-1);el('next').onclick=()=>show(at+1)
+el('goto').onchange=e=>show(+e.target.value);el('category').onchange=el('reason').oninput=update
+el('export').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(x=>JSON.stringify(x)).join('\n')+'\n'],{type:'application/x-ndjson'}));a.download='review.jsonl';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+if(rows.length)show(0)
+</script></html>
