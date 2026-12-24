@@ -5,7 +5,7 @@
 # swapped-in card takes the cut card's place, an extra card goes in at a random place. The opponent's opening hand always
 # holds a hand trap when its deck has one. ROLAD goes first in 2 of 3 deals.
 #   python deck_eval.py MODEL --run RUNDIR --first 0 --deals 10 --lists all --procs 4 --out res.jsonl
-import argparse, json, os, sys, time
+import argparse, json, os, shutil, sys, time
 import multiprocessing as mp
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -25,6 +25,8 @@ def read_main(path):
 
 def write_lists(run, lists):
     """write each changed list as run/decks/dt_<name>.ydk (Extra Deck unchanged)"""
+    # Dec 24: the training package moved to 53 cards (3 Ash); the tests keep their own base list, so rounds stay comparable
+    shutil.copy(os.path.join(HERE, 'base', BASE + '.ydk'), os.path.join(run, 'decks', BASE + '.ydk'))
     txt = open(os.path.join(run, 'decks', BASE + '.ydk')).read(); extra = txt[txt.index('#extra'):]
     base = read_main(os.path.join(run, 'decks', BASE + '.ydk')); decks = {}
     for name, ch in lists.items():
