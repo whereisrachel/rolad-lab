@@ -10,6 +10,7 @@ Use the 53/15 list with three Ash. Keep all model paths and output directories o
 
 ```sh
 python verified/test_contracts.py
+python verified/rulings.py
 python verified/checks.py frozen.pt /tmp/checks --depth 0
 python verified/league.py /tmp/screen incumbent.pt candidate.pt opponent1.pt opponent2.pt --split screen --n 8
 python verified/league.py /tmp/stress incumbent.pt candidate.pt opponent1.pt opponent2.pt --split screen --stress --n 1
