@@ -66,6 +66,10 @@ def change(order, ch, i, k=6):
 
 
 def worker(a, q, out):
+    raise RuntimeError('Legacy hidden-deal search retired. Use verified/playtest.py on ygoai.')
+
+
+def _historical_worker(a, q, out):
     import numpy as np, torch
     sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'port'))
     from model import RNNAgent
@@ -144,6 +148,7 @@ def worker(a, q, out):
 
 
 if __name__ == '__main__':
+    raise SystemExit("Old deck test retired. Use ygoai/verified/playtest.py. No ranking generated.")
     p = argparse.ArgumentParser(); p.add_argument('model'); p.add_argument('--run', required=True); p.add_argument('--first', type=int, required=True); p.add_argument('--deals', type=int, required=True)
     p.add_argument('--lists', default='all', help='all, or names separated by commas (v8.1 is always played)'); p.add_argument('--no-base', type=int, default=0, help='1 = v8.1 already played these deals'); p.add_argument('--procs', type=int, default=4); p.add_argument('--out', required=True)
     p.add_argument('--k', type=int, default=4); p.add_argument('--extra', type=int, default=2); p.add_argument('--plan-turns', type=int, default=2); p.add_argument('--minutes', type=float, default=330)
