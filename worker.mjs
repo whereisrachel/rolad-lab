@@ -22,6 +22,18 @@ const run = (script, args, ms) => new Promise(ok => { const p = track(spawn(proc
   let o = ''; p.stdout.on('data', b => o += b); const t = setTimeout(() => p.kill(), ms); p.on('close', (code) => { clearTimeout(t); ok({ code, stdout: o }); }); });
 let pieces = 0, busy = 0, done = 0, libDone = 0, stop = false;
 async function doTask(t) {
+  // Finite matched evaluation only. No file inputs, outputs or arbitrary commands.
+  if (t.script === 'paired-audit.mjs' && NAME.startsWith('oracle-rolad-lab')) {
+    try {
+      const args = JSON.stringify(t.args);
+      if (!args || args.length > 512 || t.files || t.outputs) throw Error('bad audit input');
+      const result = await run('paired-audit.mjs', args, 30000);
+      if (result.code !== 0 || result.stdout.length > 32000) throw Error('bad audit output');
+      return await hub('/done', {method:'POST', body:JSON.stringify({id:t.id, by:NAME, stdout:result.stdout})});
+    } catch {
+      return hub('/done', {method:'POST', body:JSON.stringify({id:t.id, reject:true})});
+    }
+  }
   if (!ALLOW.has(t.script)) return hub('/done', { method: 'POST', body: JSON.stringify({ id: t.id, reject: true }) });
   try { for (const [p, c] of Object.entries(t.files || {})) { const n = safe(p); fs.mkdirSync(path.dirname(n), { recursive: true }); fs.writeFileSync(n, c); }
     for (const o of t.outputs || []) { const n = safe(o); fs.mkdirSync(path.dirname(n), { recursive: true }); }
@@ -58,7 +70,7 @@ async function slot(i) {
   while (!stop) {
     if (i >= CAP) { if (MAXMIN && Date.now() - START > MAXMIN * 60000) break; await new Promise(r => setTimeout(r, 15000)); continue; }
     if (MAXMIN && Date.now() - START > MAXMIN * 60000) break; if (IDLEEXIT && Date.now() - Math.max(lastTask, START) > IDLEEXIT * 60000 && !busy) break;
-    let t = null; try { const r = await hub(`/claim?worker=${encodeURIComponent(NAME)}&n=1&slots=${CAP}&busy=${busy}&ver=${VER}${MAXMIN ? `&left=${Math.max(1, Math.floor(MAXMIN + 8 - (Date.now() - START) / 60000))}` : ''}`); t = (r.tasks || [])[0]; } catch { await new Promise(r => setTimeout(r, 30000)); continue; }
+    let t = null; try { const r = await hub(`/claim?worker=${encodeURIComponent(NAME + (NAME.startsWith("oracle-rolad-lab") ? "-p1" : ""))}&n=1&slots=${CAP}&busy=${busy}&ver=${VER}${MAXMIN ? `&left=${Math.max(1, Math.floor(MAXMIN + 8 - (Date.now() - START) / 60000))}` : ''}`); t = (r.tasks || [])[0]; } catch { await new Promise(r => setTimeout(r, 30000)); continue; }
     // while the PC is sending test pieces (one came in the last 10 min), at most a quarter of the cores do idle work, so pieces are taken at once
     if (t) lastTask = Date.now(); const pcActive = Date.now() - lastTask < 10 * 60000;
     if (!t && pcActive && idleBusy >= Math.max(1, Math.floor(SLOTS / 4))) { await new Promise(r => setTimeout(r, 3000)); continue; }
