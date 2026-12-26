@@ -53,7 +53,7 @@ async function doTask(t) {
         }
         const stageFile=path.join(dir,'stage');
         let stage=fs.existsSync(stageFile) ? fs.readFileSync(stageFile,'utf8').trim() : 'initial';
-        if(!['dependencies','compiler','python','sources','compile','check','ready'].includes(stage)) stage='unknown';
+        if(!['dependencies','extract','compiler','python','sources','compile','check','ready'].includes(stage)) stage='unknown';
         const reason = ['not found','No space left','unrecognized','Permission denied','No matching distribution',
           'Failed to connect','undefined symbol','out of memory','checksum','error:','drift','ModuleNotFoundError',
           'SHA256','No such file','Connection timed out','timed out','Killed'].find(s=>err.includes(s));
@@ -110,7 +110,7 @@ async function slot(i) {
   while (!stop) {
     if (i >= CAP) { if (MAXMIN && Date.now() - START > MAXMIN * 60000) break; await new Promise(r => setTimeout(r, 15000)); continue; }
     if (MAXMIN && Date.now() - START > MAXMIN * 60000) break; if (IDLEEXIT && Date.now() - Math.max(lastTask, START) > IDLEEXIT * 60000 && !busy) break;
-    let t = null; try { const r = await hub(`/claim?worker=${encodeURIComponent(NAME + (NAME.startsWith("oracle-rolad-lab") ? "-p2" : ""))}&n=1&slots=${CAP}&busy=${busy}&ver=${VER}${MAXMIN ? `&left=${Math.max(1, Math.floor(MAXMIN + 8 - (Date.now() - START) / 60000))}` : ''}`); t = (r.tasks || [])[0]; } catch { await new Promise(r => setTimeout(r, 30000)); continue; }
+    let t = null; try { const r = await hub(`/claim?worker=${encodeURIComponent(NAME + (NAME.startsWith("oracle-rolad-lab") ? "-p3" : ""))}&n=1&slots=${CAP}&busy=${busy}&ver=${VER}${MAXMIN ? `&left=${Math.max(1, Math.floor(MAXMIN + 8 - (Date.now() - START) / 60000))}` : ''}`); t = (r.tasks || [])[0]; } catch { await new Promise(r => setTimeout(r, 30000)); continue; }
     // while the PC is sending test pieces (one came in the last 10 min), at most a quarter of the cores do idle work, so pieces are taken at once
     if (t) lastTask = Date.now(); const pcActive = Date.now() - lastTask < 10 * 60000;
     if (!t && pcActive && idleBusy >= Math.max(1, Math.floor(SLOTS / 4))) { await new Promise(r => setTimeout(r, 3000)); continue; }

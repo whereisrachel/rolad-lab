@@ -23,7 +23,22 @@ if [[ ! -e ready ]]; then
     fi
   }
   fetch https://conda.anaconda.org/conda-forge/linux-aarch64/micromamba-2.10.0-1.tar.bz2 micromamba.tbz e36cb66243374ea21d98a635e5ed697f270e0b0d4007972512bab2a10bad2174
-  tar xjf micromamba.tbz bin/micromamba
+  echo extract > stage
+  mkdir -p bin
+  if command -v python3 >/dev/null 2>&1 && python3 -I -c 'import bz2, tarfile' 2>/dev/null; then
+    python3 -I - <<'PYTHON'
+import tarfile
+from pathlib import Path
+with tarfile.open("micromamba.tbz","r:bz2") as tar:
+    member=tar.getmember("bin/micromamba")
+    assert member.isfile() and 0<member.size<60000000
+    Path("bin/micromamba").write_bytes(tar.extractfile(member).read())
+PYTHON
+    chmod 700 bin/micromamba
+  else
+    fetch https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-1/micromamba-linux-aarch64 bin/micromamba 5f052d6b83c48b49cadd4a1819600835e8d9d33052879a9b68c9880de90e4b07
+    chmod 700 bin/micromamba
+  fi
   if [[ ! -e env.done ]]; then
     echo compiler > stage
     bin/micromamba create --no-rc --yes --override-channels -c conda-forge -p "$dir/env" python=3.12 pip 'gxx_linux-aarch64=13' 'cmake<4' make
@@ -33,6 +48,7 @@ if [[ ! -e ready ]]; then
   export CC="$dir/env/bin/aarch64-conda-linux-gnu-gcc"
   export CXX="$dir/env/bin/aarch64-conda-linux-gnu-g++"
   test -x "$CXX"
+
   echo python > stage
   if [[ ! -e python.done ]]; then
     python -m pip --isolated install --no-cache-dir --disable-pip-version-check --retries 2 pybind11==2.13.6 torch==2.9.1 numpy optree dm-env gym gymnasium msgpack packaging
