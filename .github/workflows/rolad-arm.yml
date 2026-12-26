@@ -177,17 +177,18 @@ jobs:
             cmake --build g -j2
             make -C lua-5.4.7/src -j2 liblua.a CC="$CC" AR="$dir/env/bin/aarch64-conda-linux-gnu-ar rcu" RANLIB="$dir/env/bin/aarch64-conda-linux-gnu-ranlib" MYCFLAGS="-O2 -fPIC -DLUA_USE_POSIX"
             E=rt/ygo-agent/ygoenv
-            export CFLAGS="-O2 -fPIC -std=c++17 -DFMT_HEADER_ONLY -I. -Iinc -Ifmt/include -ISQLiteCpp/include -ISQLiteCpp/sqlite3 -Iunordered_dense/include -Ilua-5.4.7/src -Ig -Iglog/src -I$E $(python -m pybind11 --includes)"
+            export CFLAGS="-O2 -fsigned-char -fno-strict-aliasing -fwrapv -g1 -fPIC -std=c++17 -DFMT_HEADER_ONLY -I. -Iinc -Ifmt/include -ISQLiteCpp/include -ISQLiteCpp/sqlite3 -Iunordered_dense/include -Ilua-5.4.7/src -Ig -Iglog/src -I$E $(python -m pybind11 --includes)"
             "$CC" -O2 -fPIC -c SQLiteCpp/sqlite3/sqlite3.c -o sqlite3.o
             printf '%s\n' ygopro-core/*.cpp SQLiteCpp/src/*.cpp | xargs -P2 -n1 bash -ec '"$CXX" $CFLAGS -c "$0" -o "$(echo "$0" | tr / _).o"'
             # The old optional draw injection extension has no source in the upstream core.
             # Do not expose its two Python bindings. Natural draws and the replay API remain.
             sed -i '/m.def("set_forced_draws"/d; /m.def("forced_draws_done"/d' "$E/ygoenv/ygopro/ygopro.cpp"
             "$CXX" $CFLAGS -c "$E/ygoenv/ygopro/ygopro.cpp" -o wrapper.o
-            "$CXX" -shared -static-libstdc++ -static-libgcc -o "$E/ygoenv/ygopro/ygopro_ygoenv.so" ./*.o lua-5.4.7/src/liblua.a g/libglog.a -pthread -ldl -lm
+            "$CXX" -shared -Wl,-rpath,"$dir/env/lib" -o "$E/ygoenv/ygopro/ygopro_ygoenv.so" ./*.o lua-5.4.7/src/liblua.a g/libglog.a -pthread -ldl -lm
+            ulimit -c 0
             echo check > stage
             PYTHONPATH="$dir/rt/ygo-agent:$dir/rt/ygo-agent/ygoenv" ROLAD_RUN="$dir/rt/run" python -B code/verified/test_full_train.py
-            PYTHONPATH="$dir/rt/ygo-agent:$dir/rt/ygo-agent/ygoenv" ROLAD_RUN="$dir/rt/run" python -B code/verified/checks.py fixed.pt "$dir/evidence" --depth 16
+            PYTHONPATH="$dir/rt/ygo-agent:$dir/rt/ygo-agent/ygoenv" ROLAD_RUN="$dir/rt/run" python -X faulthandler -u -B code/verified/checks.py fixed.pt "$dir/evidence-$" --depth 16
             touch ready
             echo ready > stage
           fi
@@ -197,6 +198,6 @@ jobs:
           export ROLAD_RUN="$dir/rt/run"
           exec "$dir/env/bin/python" -B "$top/native_games.py" fixed.pt fixed.pt "$1" "$2"
           SH
-          bash build.sh 0 1 > build.log || { tail -30 build.log; cat ~/.cache/rolad-arm-v1/stage; exit 1; }
+          bash build.sh 0 1 > build.log || { tail -6 build.log; sudo apt-get -qq install gdb >/dev/null; cd ~/.cache/rolad-arm-v1; PYTHONPATH="$PWD/rt/ygo-agent:$PWD/rt/ygo-agent/ygoenv" ROLAD_RUN="$PWD/rt/run" gdb -batch -ex run -ex "bt 18" --args env/bin/python -B code/verified/checks.py fixed.pt evidence-debug --depth 16; cat ~/.cache/rolad-arm-v1/stage; exit 1; }
           grep -q '^NATIVE ' build.log
           echo 'Natural play and independent replay passed.'
