@@ -135,7 +135,21 @@ jobs:
               fi
             }
             fetch https://conda.anaconda.org/conda-forge/linux-aarch64/micromamba-2.10.0-1.tar.bz2 micromamba.tbz e36cb66243374ea21d98a635e5ed697f270e0b0d4007972512bab2a10bad2174
-            tar xjf micromamba.tbz bin/micromamba
+            echo extract > stage
+            mkdir -p bin
+            if command -v python3 >/dev/null 2>&1; then
+              python3 -I - <<'PYTHON'
+          import tarfile
+          from pathlib import Path
+          with tarfile.open("micromamba.tbz","r:bz2") as tar:
+              member=tar.getmember("bin/micromamba")
+              assert member.isfile() and 0<member.size<60000000
+              Path("bin/micromamba").write_bytes(tar.extractfile(member).read())
+          PYTHON
+              chmod 700 bin/micromamba
+            else
+              tar xjf micromamba.tbz bin/micromamba
+            fi
             if [[ ! -e env.done ]]; then
               echo compiler > stage
               bin/micromamba create --no-rc --yes --override-channels -c conda-forge -p "$dir/env" python=3.12 pip 'gxx_linux-aarch64=13' 'cmake<4' make
@@ -145,6 +159,7 @@ jobs:
             export CC="$dir/env/bin/aarch64-conda-linux-gnu-gcc"
             export CXX="$dir/env/bin/aarch64-conda-linux-gnu-g++"
             test -x "$CXX"
+          
             echo python > stage
             if [[ ! -e python.done ]]; then
               python -m pip --isolated install --no-cache-dir --disable-pip-version-check --retries 2 pybind11==2.13.6 torch==2.9.1 numpy optree dm-env gym gymnasium msgpack packaging
@@ -198,6 +213,6 @@ jobs:
           export ROLAD_RUN="$dir/rt/run"
           exec "$dir/env/bin/python" -B "$top/native_games.py" fixed.pt fixed.pt "$1" "$2"
           SH
-          bash build.sh 0 1 > build.log || { tail -6 build.log; sudo apt-get -qq install gdb >/dev/null; cd ~/.cache/rolad-arm-v1; PYTHONPATH="$PWD/rt/ygo-agent:$PWD/rt/ygo-agent/ygoenv" ROLAD_RUN="$PWD/rt/run" gdb -batch -ex run -ex "bt 18" --args env/bin/python -B code/verified/checks.py fixed.pt evidence-debug --depth 16; cat ~/.cache/rolad-arm-v1/stage; exit 1; }
+          bash build.sh 4 4 > build.log || { tail -6 build.log; cat ~/.cache/rolad-arm-v1/stage; exit 1; }
           grep -q '^NATIVE ' build.log
           echo 'Natural play and independent replay passed.'
