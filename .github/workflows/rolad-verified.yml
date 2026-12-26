@@ -34,6 +34,13 @@ jobs:
           ref: b95201988410e3fca0f268938d258e123cc1e644
           path: models
           persist-credentials: false
+      - uses: actions/checkout@v4
+        if: matrix.suite == 'o_elfnote' || matrix.suite == 'o_angelechy'
+        with:
+          ref: 5121c44261400f2f2cabfcced985d5b133e1d91a
+          path: helper
+          sparse-checkout: arm
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -59,3 +66,19 @@ jobs:
           python code/verified/test_contracts.py
           python code/verified/checks.py models/fixed/best-1764.5M.pt evidence --depth 16
           test -s evidence/passed.json
+
+      - name: Check paired CPU branches and deterministic replay on disposable deals
+        if: matrix.suite == 'o_elfnote' || matrix.suite == 'o_angelechy'
+        env:
+          PYTHONPATH: "${{ github.workspace }}/code/verified:${{ github.workspace }}/rt/ygo-agent:${{ github.workspace }}/rt/ygo-agent/ygoenv"
+          LD_LIBRARY_PATH: "${{ github.workspace }}/rt/lib"
+          ROLAD_RUN: "${{ github.workspace }}/rt/run"
+          RESEARCH_FIXTURE: "${{ github.workspace }}/models/fixed/best-1764.5M.pt"
+          OMP_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+        run: |
+          if [ "${{ matrix.suite }}" = o_elfnote ]; then
+            python -B helper/arm/research.py 0 opponent > /dev/null
+          else
+            python -B helper/arm/research.py 1 tactics > /dev/null
+          fi
