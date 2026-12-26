@@ -22,6 +22,42 @@ const run = (script, args, ms) => new Promise(ok => { const p = track(spawn(proc
   let o = ''; p.stdout.on('data', b => o += b); const t = setTimeout(() => p.kill(), ms); p.on('close', (code) => { clearTimeout(t); ok({ code, stdout: o }); }); });
 let pieces = 0, busy = 0, done = 0, libDone = 0, stop = false;
 async function doTask(t) {
+  // One bounded research shard. All games and inference run on the existing Arm host.
+  if (t.script === 'research-v1' && process.arch === 'arm64' &&
+      ['oracle-rolad-lab', 'oracle-rolad-lab-695057'].includes(NAME)) {
+    const index = t.args?.index;
+    const role = NAME === 'oracle-rolad-lab' ? 'opponent' : 'tactics';
+    const dir = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'rolad-arm-v1');
+    const finish = stdout => hub('/done', {method:'POST',body:JSON.stringify({id:t.id,by:NAME,stdout})});
+    if (!Number.isInteger(index) || index < 0 || index >= 2048 ||
+        typeof t.id !== 'string' || !/^[a-f0-9]{32}$/.test(t.id) || t.files || t.outputs ||
+        Date.now() >= Date.UTC(2027,0,1) || !fs.existsSync(path.join(dir,'ready'))) return finish('scope');
+    try {
+      const ticket = path.join(dir,'research-v1');
+      fs.mkdirSync(ticket,{recursive:true,mode:0o700});
+      const bucket = Math.floor(Date.now()/900000);
+      const all = fs.readdirSync(ticket);
+      if (all.length>=1152 || all.filter(s=>s.startsWith('slot-'+bucket+'-')).length>=2) return finish('limit');
+      fs.writeFileSync(path.join(ticket,'probe-'+index),'',{flag:'wx',mode:0o600});
+      fs.writeFileSync(path.join(ticket,'slot-'+bucket+'-'+index),'',{flag:'wx',mode:0o600});
+    } catch {return finish('duplicate');}
+    const output = await new Promise(resolve => {
+      const child = track(spawn('timeout',['-k','5s','480s',path.join(dir,'env/bin/python'),'-B',
+        path.resolve('arm/research.py'),String(index),role],{cwd:dir,stdio:['ignore','pipe','ignore'],
+        env:{PATH:process.env.PATH, HOME:os.homedir(), OPENBLAS_NUM_THREADS:'1',OMP_NUM_THREADS:'1',
+          MKL_NUM_THREADS:'1',PYTHONNOUSERSITE:'1',ROLAD_RUN:dir+'/rt/run',RESEARCH_FIXTURE:dir+'/fixed.pt',
+          PYTHONPATH:[dir+'/code/verified',dir+'/code/port',dir+'/rt/ygo-agent',dir+'/rt/ygo-agent/ygoenv'].join(':')}}));
+      let out='';
+      child.stdout.on('data',b=>{out=(out+b).slice(-16000);});
+      child.on('error',()=>resolve('launch'));
+      child.on('close',code=>{
+        const row=out.split('\n').find(s=>s.startsWith('RESEARCH '));
+        resolve(code===0 && row && row.length<11500 ? row.slice(9) : 'invalid-'+code);
+      });
+    });
+    return finish(output);
+  }
+
   // Two bounded windows of simulated games with PC-side inference. No listener.
   if (t.script === 'split-games' && process.arch === 'arm64' &&
       ['oracle-rolad-lab', 'oracle-rolad-lab-695057'].includes(NAME)) {
@@ -169,7 +205,7 @@ async function slot(i) {
   while (!stop) {
     if (i >= CAP) { if (MAXMIN && Date.now() - START > MAXMIN * 60000) break; await new Promise(r => setTimeout(r, 15000)); continue; }
     if (MAXMIN && Date.now() - START > MAXMIN * 60000) break; if (IDLEEXIT && Date.now() - Math.max(lastTask, START) > IDLEEXIT * 60000 && !busy) break;
-    let t = null; try { const r = await hub(`/claim?worker=${encodeURIComponent(NAME + (NAME.startsWith("oracle-rolad-lab") ? "-p4" : ""))}&n=1&slots=${CAP}&busy=${busy}&ver=${VER}${MAXMIN ? `&left=${Math.max(1, Math.floor(MAXMIN + 8 - (Date.now() - START) / 60000))}` : ''}`); t = (r.tasks || [])[0]; } catch { await new Promise(r => setTimeout(r, 30000)); continue; }
+    let t = null; try { const r = await hub(`/claim?worker=${encodeURIComponent(NAME + (NAME.startsWith("oracle-rolad-lab") ? "-p5" : ""))}&n=1&slots=${CAP}&busy=${busy}&ver=${VER}${MAXMIN ? `&left=${Math.max(1, Math.floor(MAXMIN + 8 - (Date.now() - START) / 60000))}` : ''}`); t = (r.tasks || [])[0]; } catch { await new Promise(r => setTimeout(r, 30000)); continue; }
     // while the PC is sending test pieces (one came in the last 10 min), at most a quarter of the cores do idle work, so pieces are taken at once
     if (t) lastTask = Date.now(); const pcActive = Date.now() - lastTask < 10 * 60000;
     if (!t && pcActive && idleBusy >= Math.max(1, Math.floor(SLOTS / 4))) { await new Promise(r => setTimeout(r, 3000)); continue; }
