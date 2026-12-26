@@ -1,0 +1,80 @@
+name: Validate Oracle Arm game engine
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/rolad-arm.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rolad-native-arm-build
+  cancel-in-progress: false
+jobs:
+  arm:
+    if: github.repository == 'whereisrachel/rolad-lab' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - name: Fetch pinned public sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/rt build/inc/concurrentqueue
+          cd build
+          archive() {
+            mkdir "$1"
+            curl -fsSL --retry 3 "https://codeload.github.com/$2/tar.gz/$3" | tar xz --strip-components=1 -C "$1"
+          }
+          archive fmt fmtlib/fmt e69e5f977d458f2650bb346dadf2ad30c5320281
+          archive SQLiteCpp SRombauts/SQLiteCpp bd5bf7996adaafad736ec5b4a185e9822edbe95c
+          archive unordered_dense martinus/unordered_dense 231e48c9426bd21c273669e5fdcd042c146975cf
+          archive concurrentqueue cameron314/concurrentqueue 6dd38b8a1dbaa7863aa907045f32308a56a6ff5d
+          archive glog google/glog b33e3bad4c46c8a6345525fd822af355e5ef9446
+          archive ygopro-core Fluorohydride/ygopro-core f96929650ff8685b82fd48670126eae406366734
+          archive code whereisrachel/rolad-lab 998230aeb9fa80031ed24967168076c99e09c254
+          ln -s ../../concurrentqueue inc/concurrentqueue/moodycamel
+          curl -fsSL --retry 3 https://www.lua.org/ftp/lua-5.4.7.tar.gz -o lua.tgz
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/whereisrachel/rolad-lab/1e7b3c972e1a34d149d635bc9840a4050e231d87/ygoai-runtime.tar.gz -o rt.tgz
+          echo '9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30  lua.tgz' | sha256sum -c
+          echo 'd3401efc6fe81a47484c930b2ca14f1025f72339a7752cebc1708881aa0b99aa  rt.tgz' | sha256sum -c
+          tar xzf lua.tgz
+          tar xzf rt.tgz -C rt
+          sed -i '14i#include <cstring>' ygopro-core/field.h
+          sed -i -e '11i extern "C" {' -e '14i }' ygopro-core/interpreter.h
+      - name: Build the existing native Python extension for Linux Arm64
+        run: |
+          docker run --rm -i -v "$PWD/build:/work" -w /work quay.io/pypa/manylinux_2_28_aarch64:latest bash -se <<'BUILD'
+          set -euo pipefail
+          export PATH=/opt/python/cp312-cp312/bin:$PATH
+          python -m pip install -q pybind11==2.13.6
+          cmake -S glog -B g -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DWITH_GFLAGS=OFF -DWITH_UNWIND=OFF -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+          cmake --build g -j4
+          make -C lua-5.4.7/src -j4 liblua.a MYCFLAGS="-O2 -fPIC -DLUA_USE_POSIX"
+          E=rt/ygo-agent/ygoenv
+          export CFLAGS="-O2 -fPIC -std=c++17 -DFMT_HEADER_ONLY -I. -Iinc -Ifmt/include -ISQLiteCpp/include -ISQLiteCpp/sqlite3 -Iunordered_dense/include -Ilua-5.4.7/src -Ig -Iglog/src -I$E $(python -m pybind11 --includes)"
+          gcc -O2 -fPIC -c SQLiteCpp/sqlite3/sqlite3.c -o sqlite3.o
+          printf '%s\n' ygopro-core/*.cpp SQLiteCpp/src/*.cpp | xargs -P4 -n1 bash -ec 'g++ $CFLAGS -c "$0" -o "$(echo "$0" | tr / _).o"'
+          g++ $CFLAGS -c "$E/ygoenv/ygopro/ygopro.cpp" -o wrapper.o
+          so="$E/ygoenv/ygopro/ygopro_ygoenv.so"
+          g++ -shared -static-libstdc++ -static-libgcc -o "$so" ./*.o lua-5.4.7/src/liblua.a g/libglog.a -pthread -ldl -lm
+          strip --strip-unneeded "$so"
+          ldd "$so"
+          BUILD
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify the native engine on the public fixture
+        run: |
+          set -euo pipefail
+          cd build
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/whereisrachel/rolad-lab/b95201988410e3fca0f268938d258e123cc1e644/fixed/best-1764.5M.pt -o fixed.pt
+          echo 'fae03ce16f1d9951d5f44108be286a8c7a0400547fbc6eb56d03911c2b09c756  fixed.pt' | sha256sum -c
+          python -m pip install -q torch==2.9.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -q numpy optree dm-env gym gymnasium msgpack packaging
+          export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 PYTHONPATH="$PWD/rt/ygo-agent:$PWD/rt/ygo-agent/ygoenv" ROLAD_RUN="$PWD/rt/run"
+          python code/verified/test_full_train.py
+          python code/verified/checks.py fixed.pt evidence --depth 16
+          test -s evidence/passed.json
+          python code/verified/ci_full_step.py fixed.pt o_elfnote
+          gzip -nc rt/ygo-agent/ygoenv/ygoenv/ygopro/ygopro_ygoenv.so > arm.gz
+          sha256sum arm.gz
