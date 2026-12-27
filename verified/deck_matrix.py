@@ -60,6 +60,21 @@ def register(a,source,out):
         lines[slot-1],lines[j]=lines[j],lines[slot-1]
     for code in (IMPERM,ASH,VEILER,DROPLET,GOLEM):
         check((source/"script"/f"c{code}.lua").is_file(),"missing card script")
+    # Native initialization reads Lua relative to its working directory.
+    # Stage the startup libraries and every scripted card in the registry
+    # before initialization. All later lookups use the full source directory.
+    scripts=out/"script"
+    scripts.mkdir(exist_ok=True)
+    required=used|{c for zones in variants.values() for zone in zones for c in zone}
+    names={"constant.lua","utility.lua","procedure.lua"}
+    names.update(f"c{c}.lua" for c in required if (source/"script"/f"c{c}.lua").is_file())
+    for name in sorted(names):
+        payload=(source/"script"/name).read_bytes()
+        target=scripts/name
+        if not target.exists():
+            target.write_bytes(payload)
+        check(target.read_bytes()==payload,"changed Lua script")
+    check({x.name for x in scripts.iterdir()}==names,"unexpected script")
     (out/"code_list_ours.txt").write_text("\n".join(lines)+"\n")
     a.init(out)
     os.chdir(source)
