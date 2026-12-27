@@ -105,8 +105,11 @@ def forward(net,group,obs,key):
     return logits,v,prior
 
 
-def play(jobs,player,rivals,train,seed,guard):
+def play(jobs,player,rivals,train,seed,guard,observers=None):
     games=[Game(m,w,i,k,seed) for k,(m,w,i) in enumerate(jobs)]
+    if observers is not None:
+        dm.check(len(observers)==len(games) and not train,"evaluation only")
+        callbacks=dict(zip(games,observers,strict=True))
     while True:
         active=[g for g in games if g.result is None]
         if not active:
@@ -144,6 +147,10 @@ def play(jobs,player,rivals,train,seed,guard):
                                 g.samples.append(item)
                             else:
                                 g.samples[idx]=item
+                if own and observers is not None:
+                    rank=[choices[t] for t in z.argsort(descending=True,stable=True).tolist()]
+                    act=callbacks[g](g.obs,rank,len(g.acts))
+                    dm.check(act in choices,"invalid probe decision")
                 g.send(act)
         for g in active:
             g.receive()
