@@ -1,0 +1,53 @@
+name: Elfnote paired replay regression
+on:
+  push:
+    branches: [elfnote-replay-checks]
+    paths: ["verified/elf_lines.py", "verified/ci_elf_lines.py", ".github/workflows/elfnote-checks.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: elfnote-replay-checks
+  cancel-in-progress: false
+jobs:
+  replay:
+    if: github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        plan: [now, second, third, hold, starter, follow, sequence]
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: code
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 1e7b3c972e1a34d149d635bc9840a4050e231d87
+          path: runtime
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: b95201988410e3fca0f268938d258e123cc1e644
+          path: models
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare pinned engine
+        run: |
+          mkdir rt
+          tar -xzf runtime/ygoai-runtime.tar.gz -C rt
+          python -m pip install -q torch==2.9.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -q numpy optree dm-env gym gymnasium msgpack packaging
+      - name: Check paired decisions and terminal replay
+        env:
+          PYTHONPATH: "${{ github.workspace }}/code/verified:${{ github.workspace }}/rt/ygo-agent:${{ github.workspace }}/rt/ygo-agent/ygoenv"
+          LD_LIBRARY_PATH: "${{ github.workspace }}/rt/lib"
+          ROLAD_RUN: "${{ github.workspace }}/rt/run"
+          RESEARCH_FIXTURE: "${{ github.workspace }}/models/fixed/best-1764.5M.pt"
+          OMP_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+        run: python -B code/verified/ci_elf_lines.py "${{ matrix.plan }}"
