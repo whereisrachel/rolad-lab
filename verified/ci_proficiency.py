@@ -60,6 +60,8 @@ def main(arm):
             count=sum(rules.check_probe(b,c,x.acts,y.acts)
                       for b,c,x,y in zip(base,alt,*runs,strict=True))
             print(arm,code,kind,"observed pivots",count)
+            if kind=="timing":
+                matrix.check(count>0,"missing legal card effects")
         print(arm,"all groups updated, four deterministic repeats matched")
 
 
