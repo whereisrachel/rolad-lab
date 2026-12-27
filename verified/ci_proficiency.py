@@ -1,6 +1,7 @@
 """Exercise public-fixture gradients and matched replay. No comparative scores or weight exports."""
 import proficiency_rules as rules
 import copy
+import time
 import os
 from pathlib import Path
 import sys
@@ -39,14 +40,32 @@ def main(arm):
             return jobs
         def play(stage,salt="main"):
             return games.play(panel(stage,salt),learner,[fixed],stage=="train",90123,lambda:None)
+        started=time.monotonic()
         batch=play("train")
         stats=games.update(learner,opt,batch,90123,lambda:None)
+        elapsed=time.monotonic()-started
+        print(arm,"verified simulation and update seconds",round(elapsed,3),
+              "moves per second",round(sum(len(x.acts) for x in batch)/elapsed,1))
+        # Rebuild an independent optimizer and reproduce both the sampled
+        # trajectories and the entire subsequent update from the shared parent.
+        clone=copy.deepcopy(shared).requires_grad_(True)
+        clone_opt=torch.optim.Adam(clone.parameters(),lr=1e-5,eps=1e-5)
+        repeat=games.play(panel("train"),clone,[fixed],True,90123,lambda:None)
+        clone_stats=games.update(clone,clone_opt,repeat,90123,lambda:None)
+        matrix.check(stats==clone_stats and [g.record for g in repeat]==[g.record for g in batch]
+                     and all(torch.equal(v,clone.state_dict()[k]) for k,v in learner.state_dict().items()),
+                     "training drift")
         changed={k.split(".")[0] for k,t in learner.state_dict().items()
                  if not torch.equal(t,shared.state_dict()[k])}
         matrix.check(changed=={"encoder","lstm","actor","critic"} and stats["steps"]==8,"update drift")
         left=play("control")
         right=play("control","replica")
         matrix.check([g.record for g in left]==[g.record for g in right],"replica mismatch")
+        weak=[rules.Probe(weak_seed=999+i) for i in range(len(left))]
+        degraded=games.play(panel("control"),learner,[fixed],False,90123,lambda:None,weak)
+        matrix.check(all(x.record["deal"]==y.record["deal"] for x,y in zip(left,degraded,strict=True))
+                     and any(x.acts!=y.acts for x,y in zip(left,degraded,strict=True)),
+                     "weak-control intervention missing")
         code=rules.CARDS[arm][-1]
         probes=[]
         for i in range(12):
