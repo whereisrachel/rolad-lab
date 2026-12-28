@@ -1,0 +1,78 @@
+"""Native regression shards. Public inputs only, no specialist checkpoints."""
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import time
+import arena as a
+import deck_matrix as dm
+import deck_games as games
+import proficiency_rules as rules
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"testing/arm"))
+import research
+
+# One independent reconstruction per CPU research shard. Role reflects which
+# side is perturbed in the public test. Never publish private decisions.
+ROLES="OTOT"+"TOTO"+"OTOT"+"TTOO"
+SUITE="public-replay-v1"
+WIDTH=len(ROLES)
+
+
+def spec(n):
+    dm.check(type(n) is int and 0<=n<WIDTH,"invalid validation shard")
+    return 776+n,{"T":"tactics","O":"opponent"}[ROLES[n]]
+
+
+def test_jobs(n):
+    jobs=[]
+    for j in range(8):
+        arm=dm.ARMS[(n*8+j)%len(dm.ARMS)]
+        foe=dm.FOES[0 if j<4 else (n+j)%5]
+        seat=int(j<6)
+        m=a.Match(foe,seat,"trial-"+arm)
+        i=8*n+j
+        w=dm.order(SUITE,foe,seat,i,a.DECK[foe],a.DECK[m.focus])
+        # Include the natural scenarios and specific decision opportunities.
+        if j<4:
+            code=rules.CARDS[arm][-1]
+            w=rules.opening(w,seat,code,i)
+        jobs.append((m,w,i))
+    return jobs
+
+
+def validate(n,pilot,guard):
+    idx,role=spec(n)
+    guard()
+    start=time.monotonic()
+    probes=[research.probe(pilot,role,idx,j) for j in range(4)]
+    split=time.monotonic()
+    jobs=test_jobs(n)
+    runs=games.play(jobs,pilot.model,[pilot.model],False,1955,guard)
+    rows=[r.record for r in runs]
+    dm.check(len(rows)==8 and all(r["deal"]==a.fingerprint(w) and r["i"]==i
+             for r,(_,w,i) in zip(rows,jobs,strict=True)),"incomplete replay")
+    dm.check(len({x["deal"] for x in probes+rows})==12 and a.core.engine_errors()==0,"engine error")
+    return dict(suite=SUITE,fixture=pilot.id,shard=n,index=idx,role=role,
+        oracle=[a.fingerprint(p) for p in probes],oracle_games=sum(len(x["games"]) for x in probes),
+        deals=[r["deal"] for r in rows],decks=[a.fingerprint(r) for r in rows],
+        moves=sum(len(r.acts) for r in runs)+sum(g["moves"] for x in probes for g in x["games"]),
+        oracle_s=round(split-start,4),deck_s=round(time.monotonic()-split,4))
+
+
+def run(indices,guard,emit):
+    path=Path(os.environ["RESEARCH_FIXTURE"]).resolve()
+    dm.check(a.hashfile(path)==research.FIXTURE,"wrong public fixture")
+    with tempfile.TemporaryDirectory() as td:
+        guard()
+        dm.register(a,os.environ["ROLAD_RUN"],td)
+        pilot=a.Policy(path)
+        pilot.model.requires_grad_(False)
+        for n in indices:
+            emit(validate(n,pilot,guard))
+            a.POOL.clear()
+
+
+if __name__=="__main__":
+    run([int(sys.argv[1])],lambda:None,
+        lambda r:print("VALIDATED "+json.dumps(r,separators=(",",":")),flush=True))
