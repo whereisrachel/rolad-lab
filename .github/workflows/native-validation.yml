@@ -2,7 +2,7 @@ name: Distributed native replay regression
 on:
   push:
     branches: [native-validation-checks]
-    paths: ["verified/distributed_validation.py", "verified/validation_receipt.py", "verified/deck_games.py", "verified/deck_matrix.py", "verified/arena.py", "testing/arm/research.py", ".github/workflows/native-validation.yml"]
+    paths: ["verified/distributed_validation.py", "verified/validation_receipt.py", "verified/public_replay_baseline.json", "verified/proficiency_rules.py", "verified/deck_games.py", "verified/deck_matrix.py", "verified/arena.py", "testing/arm/research.py", ".github/workflows/native-validation.yml"]
 permissions:
   contents: read
 concurrency:
@@ -56,4 +56,16 @@ jobs:
           python -B code/verified/distributed_validation.py "${{ matrix.shard }}" | tee cases.log
           python -B code/verified/validation_receipt.py "${{ matrix.shard }}" < cases.log
       - name: ${{ steps.native.outputs.receipt }}
-        run: echo "Verified public regression shard"
+        env:
+          EVIDENCE: ${{ steps.native.outputs.receipt }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          python -B - <<'PY'
+          import json, os, sys
+          sys.path.insert(0, "code/verified")
+          from validation_receipt import digest, require
+          with open("code/verified/public_replay_baseline.json") as f:
+              baseline=json.load(f)
+          require(digest(baseline)=="238a9d8294acc3caf852b24cbcfeab5702efff457f17e93bf96d093b49abe273","baseline changed")
+          require(baseline[int(os.environ["SHARD"])]==os.environ["EVIDENCE"],"native replay changed")
+          PY
