@@ -71,6 +71,13 @@ def run(indices,guard,emit):
         for n in indices:
             emit(validate(n,pilot,guard))
             a.POOL.clear()
+            if os.environ.get("GITHUB_ACTIONS") == "true":
+                import ci_panel
+                ci_panel.exercise(n,pilot.model,guard)
+                if n == 0:
+                    import unittest, test_deck_capacity
+                    suite=unittest.defaultTestLoader.loadTestsFromModule(test_deck_capacity)
+                    dm.check(unittest.TextTestRunner().run(suite).wasSuccessful(),"allocation regression")
 
 
 if __name__=="__main__":
