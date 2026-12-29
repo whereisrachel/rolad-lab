@@ -33,6 +33,7 @@ def exercise(n, model, guard):
 
 def check_install():
     import stage_panel
+    import panel_access as access
     with tempfile.TemporaryDirectory() as tmp:
         home = Path(tmp)
         cache = home/"cache"
@@ -49,3 +50,33 @@ def check_install():
                                 timeout=90,check=True,env=dict(os.environ,HOME=str(home)))
         dm.check(json.loads(result.stdout)=={k:info[k] for k in ("engine","runtime")},
                  "unexpected endpoint identity")
+        ssh=home/".ssh"
+        ssh.mkdir(mode=0o700)
+        keys=ssh/"authorized_keys"
+        original=b"# existing entry"
+        keys.write_bytes(original)
+        keys.chmod(0o600)
+        from unittest.mock import patch
+        with patch.object(access.time,"time",return_value=access.EXPIRY-60):
+            access.authorize(home)
+            access.authorize(home)
+        lines=keys.read_bytes().splitlines()
+        dm.check(len(lines)==2 and lines[0]==original and
+                 lines[1].startswith(b'restrict,expiry-time="20270101000000Z",command="') and
+                 lines[1].count(access.PUBLIC.encode())==1,"bad key restrictions")
+        keys.write_bytes(original)
+        try:
+            access.authorize(home)
+        except ValueError:
+            pass
+        dm.check(keys.read_bytes()==original,"revoked key restored")
+        identity=access.PREFIX+"identity"
+        evaluate=access.PREFIX+"evaluate "+access.RUNTIME+" "+access.ENGINE
+        dm.check(access.operation(identity,1)==["identity"] and
+                 access.operation(evaluate,0)==["evaluate",access.RUNTIME,access.ENGINE],"bad command")
+        for cmd in ("", "bash", identity+" extra", evaluate+"\n",access.PREFIX+"verify-peer localhost"):
+            try:
+                access.operation(cmd,1)
+            except ValueError:
+                continue
+            raise AssertionError("unexpected command accepted")
