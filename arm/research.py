@@ -87,11 +87,17 @@ def main(index,role):
                 engine=a.ENGINE,rows=rows,panel=panel,access=access,seconds=round(time.monotonic()-start,3))
     # Reuse this public-model slot only inside the verified usage window.
     # Keep the original packet intact if the optional native check fails.
-    if time.gmtime()[:3]==(2026,12,29) and time.time()+390<1798588800 and result["seconds"]<90:
+    now=time.gmtime()
+    if (os.environ.get("ROLAD_HT_DAY")==time.strftime("%Y-%m-%d",now)
+            and now[:2]==(2026,12) and time.time()%86400<86400-390 and result["seconds"]<90):
         try:
             child=Path(__file__).resolve().parent/"panel"/"handtrap_matrix.py"
-            proc=subprocess.run([sys.executable,"-B",child,str(index),"arm"],timeout=220,
-                env=dict(os.environ,ROLAD_PORT=str(Path.cwd()/"code/port")),
+            # arena.init changes cwd to rt/run. Anchor to the worker runtime.
+            cache=Path(os.environ["ROLAD_RUN"]).resolve().parents[1]
+            port=cache/"code"/"port"
+            a.require((port/"model.py").is_file(),"missing runtime")
+            proc=subprocess.run([sys.executable,"-B",child,str(index),"arm"],timeout=220,cwd=cache,
+                env=dict(os.environ,ROLAD_PORT=str(port)),
                 stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
                 text=True,check=True)
             row,=[s[10:] for s in proc.stdout.splitlines() if s.startswith("HANDTRAPS ")]

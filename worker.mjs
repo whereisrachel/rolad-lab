@@ -46,6 +46,7 @@ async function doTask(t) {
         path.resolve('arm/research.py'),String(index),role],{cwd:dir,stdio:['ignore','pipe','ignore'],
         env:{PATH:process.env.PATH, HOME:os.homedir(), OPENBLAS_NUM_THREADS:'1',OMP_NUM_THREADS:'1',
           MKL_NUM_THREADS:'1',PYTHONNOUSERSITE:'1',ROLAD_RUN:dir+'/rt/run',RESEARCH_FIXTURE:dir+'/fixed.pt',
+          ROLAD_HT_DAY:t.args?.handtrapDay===new Date().toISOString().slice(0,10)?t.args.handtrapDay:'',
           PYTHONPATH:[dir+'/code/verified',dir+'/code/port',dir+'/rt/ygo-agent',dir+'/rt/ygo-agent/ygoenv'].join(':')}}));
       let out='';
       child.stdout.on('data',b=>{out=(out+b).slice(-16000);});
