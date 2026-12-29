@@ -154,10 +154,18 @@ def deal(match, split, i, stress=False):
     return orders, rng.randrange(1, 2**31)
 
 
-def fresh(match, world, slot):
+# At max_steps the native engine can return a synthetic LP win as a normal
+# terminal. Full evaluations need room for long games and must stop short of it.
+DEFAULT_LIMIT = 1000
+FULL_EVAL_LIMIT = 8192
+
+
+def fresh(match, world, slot, *, engine_limit=DEFAULT_LIMIT):
     orders, seed = world
     d1, d2 = match.names
-    key = (d1, d2, slot)
+    require(type(engine_limit) is int and engine_limit in (DEFAULT_LIMIT, FULL_EVAL_LIMIT),
+            "unsupported engine limit")
+    key = (d1, d2, slot, engine_limit)
     if key not in POOL:
         POOL[key] = ygoenv.make(
             task_id="YGOPro-v1",
@@ -175,7 +183,7 @@ def fresh(match, world, slot):
             timeout=60,
             oppo_info=False,
             player=-1,
-            max_steps=1000,
+            max_steps=engine_limit,
         )
     e = POOL[key]
     try:

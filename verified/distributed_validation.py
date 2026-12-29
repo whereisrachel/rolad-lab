@@ -72,7 +72,7 @@ def run(indices,guard,emit):
             emit(validate(n,pilot,guard))
             a.POOL.clear()
             if os.environ.get("GITHUB_ACTIONS") == "true":
-                import ci_panel
+                import ci_panel  # exercise the standalone helper installation as well
                 ci_panel.exercise(n,pilot.model,guard)
                 if n == 0:
                     import unittest, test_deck_capacity
