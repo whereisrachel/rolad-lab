@@ -63,6 +63,8 @@ def probe(pilot, role, index, j):
 
 def main(index,role):
     a.require(role in ("opponent","tactics") and 0 <= index < 2048, "scope")
+    import stage_panel
+    panel = stage_panel.status()
     a.init(os.environ["ROLAD_RUN"])
     model = Path(os.environ["RESEARCH_FIXTURE"])
     a.require(model.is_absolute() and a.hashfile(model) == FIXTURE, "wrong fixture")
@@ -75,7 +77,7 @@ def main(index,role):
         rows.append(probe(pilot,role,index,j))
     a.require(a.core.engine_errors() == 0, "engine error")
     print("RESEARCH "+json.dumps(dict(index=index,role=role,actor=pilot.id,assets=a.ASSETS,
-                                     engine=a.ENGINE,rows=rows,seconds=round(time.monotonic()-start,3)),
+                                     engine=a.ENGINE,rows=rows,panel=panel,seconds=round(time.monotonic()-start,3)),
                                  separators=(",",":"),allow_nan=False),flush=True)
 
 
