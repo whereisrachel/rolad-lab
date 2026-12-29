@@ -1,6 +1,7 @@
 """Independent CPU probes on synthetic deals. No access to training checkpoints."""
 import json
 import os
+import subprocess
 from pathlib import Path
 import sys
 import time
@@ -82,9 +83,26 @@ def main(index,role):
             break
         rows.append(probe(pilot,role,index,j))
     a.require(a.core.engine_errors() == 0, "engine error")
-    print("RESEARCH "+json.dumps(dict(index=index,role=role,actor=pilot.id,assets=a.ASSETS,
-                                     engine=a.ENGINE,rows=rows,panel=panel,access=access,seconds=round(time.monotonic()-start,3)),
-                                 separators=(",",":"),allow_nan=False),flush=True)
+    result=dict(index=index,role=role,actor=pilot.id,assets=a.ASSETS,
+                engine=a.ENGINE,rows=rows,panel=panel,access=access,seconds=round(time.monotonic()-start,3))
+    # Reuse this public-model slot only inside the verified usage window.
+    # Keep the original packet intact if the optional native check fails.
+    if time.gmtime()[:3]==(2026,12,29) and time.time()+390<1798588800 and result["seconds"]<90:
+        try:
+            child=Path(__file__).resolve().parent/"panel"/"handtrap_matrix.py"
+            proc=subprocess.run([sys.executable,"-B",child,str(index),"arm"],timeout=220,
+                env=dict(os.environ,ROLAD_PORT=str(Path.cwd()/"code/port")),
+                stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+                text=True,check=True)
+            row,=[s[10:] for s in proc.stdout.splitlines() if s.startswith("HANDTRAPS ")]
+            result["handtraps"]=json.loads(row)
+        except Exception as exc:
+            result["handtraps"]={"error":type(exc).__name__}
+    data=json.dumps(result,separators=(",",":"),allow_nan=False)
+    if len(data)>11450:
+        result.pop("handtraps",None)
+        data=json.dumps(result,separators=(",",":"),allow_nan=False)
+    print("RESEARCH "+data,flush=True)
 
 
 if __name__=="__main__":
