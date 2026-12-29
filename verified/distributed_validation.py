@@ -1,6 +1,7 @@
 """Native regression shards. Public inputs only, no specialist checkpoints."""
 import json
 import os
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -74,6 +75,16 @@ def run(indices,guard,emit):
             if os.environ.get("GITHUB_ACTIONS") == "true":
                 import ci_panel  # exercise the standalone helper installation as well
                 ci_panel.exercise(n,pilot.model,guard)
+                # Separate native initialization. No private weights or trial receipts.
+                result=subprocess.run([sys.executable,"-B",Path(__file__).with_name("handtrap_matrix.py"),
+                    str(n),"ci"],stdout=subprocess.PIPE,text=True,timeout=475,check=True)
+                receipt,=[x[10:] for x in result.stdout.splitlines() if x.startswith("HANDTRAPS ")]
+                proof=json.loads(receipt)
+                dm.check(proof["index"]==n and proof["credit"]==0 and proof["platform"]=="ci" and
+                         proof["engine"]==a.ENGINE and set(proof["counts"])==set("ABCDE") and
+                         all(total==20 and 0<=legal<=held<=20 for total,held,legal in proof["counts"].values()),
+                         "incomplete hand-trap check")
+                print("HANDTRAPS "+receipt,flush=True)
                 if n == 0:
                     import unittest, test_deck_capacity
                     suite=unittest.defaultTestLoader.loadTestsFromModule(test_deck_capacity)
