@@ -95,6 +95,8 @@ def run(indices,guard,emit):
                          and audit["tested"]<=audit["branches"]<=3*audit["tested"],
                          "loss recovery regression failed")
                 print("RECOVERY "+token,flush=True)
+                import coach_pairs
+                coach_pairs.regression(n)
                 import ci_pendulum
                 # Placement and deck selection are distinct native messages.
                 ci_pendulum.exercise(n,pilot.model,guard)
