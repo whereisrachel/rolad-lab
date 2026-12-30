@@ -99,6 +99,8 @@ def run(indices,guard,emit):
                 coach_pairs.regression(n)
                 import retention_rules
                 retention_rules.regression(n)
+                import history_rules
+                history_rules.regression(n)
                 import ci_pendulum
                 # Placement and deck selection are distinct native messages.
                 ci_pendulum.exercise(n,pilot.model,guard)
