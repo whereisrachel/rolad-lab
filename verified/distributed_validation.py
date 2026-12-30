@@ -107,6 +107,8 @@ def run(indices,guard,emit):
                 second_rules.regression(n)
                 import trajectory_preference
                 trajectory_preference.regression(n)
+                import group_preference
+                group_preference.regression(n)
                 import ci_pendulum
                 # Placement and deck selection are distinct native messages.
                 ci_pendulum.exercise(n,pilot.model,guard)
