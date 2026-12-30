@@ -97,6 +97,8 @@ def run(indices,guard,emit):
                 print("RECOVERY "+token,flush=True)
                 import coach_pairs
                 coach_pairs.regression(n)
+                import retention_rules
+                retention_rules.regression(n)
                 import ci_pendulum
                 # Placement and deck selection are distinct native messages.
                 ci_pendulum.exercise(n,pilot.model,guard)
