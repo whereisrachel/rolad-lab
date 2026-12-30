@@ -96,6 +96,7 @@ def run(indices,guard,emit):
                          "loss recovery regression failed")
                 print("RECOVERY "+token,flush=True)
                 import ci_pendulum
+                # Placement and deck selection are distinct native messages.
                 ci_pendulum.exercise(n,pilot.model,guard)
                 if n == 0:
                     import unittest, test_deck_capacity, test_paired_timing

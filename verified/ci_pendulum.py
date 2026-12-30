@@ -4,6 +4,7 @@ import deck_matrix as dm
 import deck_games as games
 import proficiency_rules as rules
 import paired_timing
+import pendulum_menu
 
 SPELL=26237713
 TARGETS=(17473466,70488851)
@@ -24,10 +25,9 @@ class Select:
                 if verb(i)==8 and a.card(o,i)==SPELL:
                     self.played=True
                     return i
-        elif verb(rank[0])==0:
-            codes={a.card(o,i) for i in rank if verb(i)==0}
-            if set(TARGETS)<=codes<={*TARGETS,10266279}:
-                act=next(i for i in rank if verb(i)==0 and a.card(o,i)==self.target)
+        elif (choices:=pendulum_menu.choices(o["actions_"][0],rank,lambda i:a.card(o,i))) is not None:
+            if choices:
+                act=choices[self.target]
                 self.point=(j,a.view(o),act)
                 return act
             self.played=False
