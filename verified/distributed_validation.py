@@ -85,7 +85,7 @@ def run(indices,guard,emit):
                          all(total==20 and 0<=legal<=held<=20 for total,held,legal in proof["counts"].values()),
                          "incomplete hand-trap check")
                 print("HANDTRAPS "+receipt,flush=True)
-                test=subprocess.run([sys.executable,"-B",Path(__file__).with_name("loss_probe.py"),
+                test=subprocess.run([sys.executable,"-B",Path(__file__).with_name("ci_timing.py"),
                     str(n)],stdout=subprocess.PIPE,text=True,timeout=225,check=True)
                 token,=[line[9:] for line in test.stdout.splitlines() if line.startswith("RECOVERY ")]
                 audit=json.loads(token)
@@ -96,8 +96,9 @@ def run(indices,guard,emit):
                          "loss recovery regression failed")
                 print("RECOVERY "+token,flush=True)
                 if n == 0:
-                    import unittest, test_deck_capacity
+                    import unittest, test_deck_capacity, test_paired_timing
                     suite=unittest.defaultTestLoader.loadTestsFromModule(test_deck_capacity)
+                    suite.addTests(unittest.defaultTestLoader.loadTestsFromModule(test_paired_timing))
                     dm.check(unittest.TextTestRunner().run(suite).wasSuccessful(),"allocation regression")
 
 
