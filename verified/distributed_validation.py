@@ -103,6 +103,8 @@ def run(indices,guard,emit):
                 history_rules.regression(n)
                 import recovery_options
                 recovery_options.regression(n)
+                import second_rules
+                second_rules.regression(n)
                 import ci_pendulum
                 # Placement and deck selection are distinct native messages.
                 ci_pendulum.exercise(n,pilot.model,guard)
