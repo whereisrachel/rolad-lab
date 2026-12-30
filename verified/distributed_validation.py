@@ -95,6 +95,8 @@ def run(indices,guard,emit):
                          and audit["tested"]<=audit["branches"]<=3*audit["tested"],
                          "loss recovery regression failed")
                 print("RECOVERY "+token,flush=True)
+                import ci_pendulum
+                ci_pendulum.exercise(n,pilot.model,guard)
                 if n == 0:
                     import unittest, test_deck_capacity, test_paired_timing
                     suite=unittest.defaultTestLoader.loadTestsFromModule(test_deck_capacity)
